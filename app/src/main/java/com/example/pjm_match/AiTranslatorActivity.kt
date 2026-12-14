@@ -44,7 +44,9 @@ import com.example.pjm_match.ui.withAlpha
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 class AiTranslatorActivity : BaseActivity() {
@@ -62,17 +64,23 @@ class AiTranslatorActivity : BaseActivity() {
 
     private var landmarkExtractor: PjmLandmarkExtractor? = null
     private var signClassifier: PjmSignClassifier? = null
+    private var liveTranslator: LiveSignTranslator? = null
     private val recognitionExecutor = Executors.newSingleThreadExecutor()
+    private val recognitionBusy = AtomicBoolean(false)
+    private val supportedGlosses = signs.toSet()
 
-    private enum class TranslationState { IDLE, RECORDING, RECOGNIZING }
+    private enum class TranslationState { IDLE, LIVE }
 
     private var translationState = TranslationState.IDLE
 
     @Volatile
-    private var activeRecording: PjmSignRecording? = null
+    private var liveWindow: PjmSlidingWindow? = null
+
+    private val transcript = ArrayList<String>()
 
     private lateinit var translateButton: ActionButton
     private lateinit var resultText: TextView
+    private lateinit var clearButton: TextView
     private lateinit var confidenceText: TextView
     private lateinit var confidenceBar: ProgressBarView
     private lateinit var statusBadge: LinearLayout
@@ -87,10 +95,10 @@ class AiTranslatorActivity : BaseActivity() {
         scaffold(Tab.TRANSLATOR) {
             place(eyebrow("Zrozum więcej"))
             place(screenTitle("Tłumacz miganie", Palette.primary), top = 6)
-            place(bodyText("Pokaż znak do kamery. AI pomoże Ci odkryć jego znaczenie."), top = 10)
+            place(bodyText("Migaj do kamery, a AI na bieżąco zamieni znaki na tekst."), top = 10)
             place(cameraCard(), MATCH, 330, top = 22)
             translateButton = place(primaryButton("Rozpocznij tłumaczenie", Icons.trScan, iconFirst = true) {
-                onTranslateButtonClicked()
+                toggleLiveTranslation()
             }, MATCH, 56, top = 24)
             place(resultCard(), top = 24)
             place(horizontal {
@@ -165,17 +173,23 @@ class AiTranslatorActivity : BaseActivity() {
             statusBadge = place(pill("Gotowy", Palette.accent, Palette.accentTint, sizeSp = 13f), WRAP, WRAP)
             statusBadgeText = statusBadge.getChildAt(statusBadge.childCount - 1) as TextView
         })
-        resultText = place(label("Pokaż znak, aby zobaczyć wynik", 23f, Palette.primary, 700), top = 16)
+        resultText = place(label("", 23f, Palette.primary, 700), top = 16)
         place(horizontal {
-            place(label("Pewność rozpoznania", 14.5f, Palette.textSecondary), 0, WRAP, 1f)
+            place(label("Pewność ostatniego znaku", 14.5f, Palette.textSecondary), 0, WRAP, 1f)
             confidenceText = place(label("—", 16f, Palette.accent, 700), WRAP, WRAP)
         }, top = 16)
         confidenceBar = place(ProgressBarView(context, Palette.accentStrong, Palette.tint), MATCH, 8, top = 10)
+        clearButton = place(label("Wyczyść tekst", 14.5f, Palette.accent, 700) {
+            pad(8, 6)
+            onTap(12, Palette.ripple) { clearTranscript() }
+        }, WRAP, WRAP, top = 12, gravity = Gravity.END)
     }
 
     private fun setupSignRecognition() {
         try {
-            signClassifier = PjmSignClassifier(this, signs)
+            val classifier = PjmSignClassifier(this)
+            signClassifier = classifier
+            liveTranslator = LiveSignTranslator(classifier)
         } catch (t: Throwable) {
             t.printStackTrace()
             toast("Nie udało się wczytać modelu PJM", long = true)
@@ -186,7 +200,7 @@ class AiTranslatorActivity : BaseActivity() {
         try {
             landmarkExtractor = PjmLandmarkExtractor(this) { skeleton ->
                 skeletonOverlayView.setSkeleton(skeleton)
-                activeRecording?.add(skeleton.timestampMs, skeleton.toModelFrame())
+                liveWindow?.add(skeleton.timestampMs, skeleton.toModelFrame())?.let(::recognize)
             }
         } catch (t: Throwable) {
             t.printStackTrace()
@@ -194,71 +208,84 @@ class AiTranslatorActivity : BaseActivity() {
         }
     }
 
-    private fun onTranslateButtonClicked() {
+    private fun toggleLiveTranslation() {
         when (translationState) {
-            TranslationState.IDLE -> startRecording()
-            TranslationState.RECORDING -> stopRecordingAndRecognize()
-            TranslationState.RECOGNIZING -> Unit
+            TranslationState.IDLE -> startLiveTranslation()
+            TranslationState.LIVE -> stopLiveTranslation()
         }
     }
 
-    private fun startRecording() {
-        if (signClassifier == null || landmarkExtractor == null) {
+    private fun startLiveTranslation() {
+        if (liveTranslator == null || landmarkExtractor == null) {
             toast("Tłumacz jest niedostępny na tym urządzeniu")
             return
         }
-        activeRecording = PjmSignRecording()
-        setTranslationState(TranslationState.RECORDING)
+        liveWindow = PjmSlidingWindow()
+        setTranslationState(TranslationState.LIVE)
     }
 
-    private fun stopRecordingAndRecognize() {
-        val recording = activeRecording ?: return
-        activeRecording = null
-        val clip = recording.resampledToTrainingFps().take(PjmSignClassifier.MAX_FRAMES)
-        if (clip.size < PjmSignClassifier.MIN_FRAMES) {
-            toast("Nagranie jest za krótkie")
-            setTranslationState(TranslationState.IDLE)
-            return
+    private fun stopLiveTranslation() {
+        liveWindow = null
+        val translator = liveTranslator
+        if (translator != null && !recognitionExecutor.isShutdown) {
+            recognitionExecutor.execute { translator.reset() }
         }
+        setTranslationState(TranslationState.IDLE)
+    }
 
-        val classifier = signClassifier ?: return
-        setTranslationState(TranslationState.RECOGNIZING)
-        recognitionExecutor.execute {
-            val prediction = runCatching { classifier.classify(clip) }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                prediction
-                    .onSuccess { showRecognizedSign(it) }
-                    .onFailure {
-                        it.printStackTrace()
-                        toast("Błąd rozpoznawania znaku")
-                    }
-                setTranslationState(TranslationState.IDLE)
+    private fun recognize(window: List<Array<FloatArray>>) {
+        val translator = liveTranslator ?: return
+        if (!recognitionBusy.compareAndSet(false, true)) return
+        try {
+            recognitionExecutor.execute {
+                val result = runCatching { translator.process(window) }
+                recognitionBusy.set(false)
+                result.exceptionOrNull()?.printStackTrace()
+                val sign = result.getOrNull() ?: return@execute
+                runOnUiThread {
+                    if (!isDestroyed && translationState == TranslationState.LIVE) showRecognizedSign(sign)
+                }
             }
+        } catch (e: RejectedExecutionException) {
+            recognitionBusy.set(false)
         }
     }
 
     private fun setTranslationState(state: TranslationState) {
         translationState = state
-        translateButton.isEnabled = state != TranslationState.RECOGNIZING
         when (state) {
             TranslationState.IDLE -> translateButton.setContent("Rozpocznij tłumaczenie", Icons.trScan, iconFirst = true)
-            TranslationState.RECORDING -> translateButton.setContent("Zakończ i rozpoznaj", Icons.trScan, iconFirst = true)
-            TranslationState.RECOGNIZING -> translateButton.setContent("Rozpoznawanie…", Icons.trSparkles, iconFirst = true)
+            TranslationState.LIVE -> translateButton.setContent("Zatrzymaj tłumaczenie", Icons.trScan, iconFirst = true)
         }
         statusBadgeText.text = when (state) {
             TranslationState.IDLE -> "Gotowy"
-            TranslationState.RECORDING -> "Nagrywanie"
-            TranslationState.RECOGNIZING -> "Analiza"
+            TranslationState.LIVE -> "Na żywo"
         }
+        renderTranscript()
     }
 
     private fun showRecognizedSign(prediction: SignPrediction) {
-        val recognized = prediction.gloss != PjmSignClassifier.BLANK_GLOSS
-        val confidence = if (recognized) prediction.confidence else 0f
-        resultText.text = if (recognized) "Rozpoznano: ${displayGloss(prediction.gloss)}" else "Nie rozpoznano znaku"
-        confidenceText.text = if (recognized) "${(confidence * 100).roundToInt()}%" else "—"
-        confidenceBar.fraction = confidence
+        if (prediction.gloss == PjmSignClassifier.BLANK_GLOSS || prediction.gloss !in supportedGlosses) return
+        transcript.add(prediction.gloss)
+        confidenceText.text = "${(prediction.confidence * 100).roundToInt()}%"
+        confidenceBar.fraction = prediction.confidence
+        renderTranscript()
+    }
+
+    private fun clearTranscript() {
+        transcript.clear()
+        confidenceText.text = "—"
+        confidenceBar.fraction = 0f
+        renderTranscript()
+    }
+
+    private fun renderTranscript() {
+        resultText.text = when {
+            transcript.isNotEmpty() -> displayGloss(transcript.joinToString(" "))
+            translationState == TranslationState.LIVE -> "Migaj, tekst pojawi się tutaj…"
+            else -> "Rozpocznij tłumaczenie, aby zobaczyć wynik"
+        }
+        clearButton.visibility = if (transcript.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun displayGloss(gloss: String): String {
@@ -366,8 +393,14 @@ class AiTranslatorActivity : BaseActivity() {
         bindCameraUseCases()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (translationState == TranslationState.LIVE) stopLiveTranslation()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        liveWindow = null
         cameraProvider?.unbindAll()
         cameraExecutor.shutdown()
         cameraExecutor.awaitTermination(500, TimeUnit.MILLISECONDS)
