@@ -11,7 +11,7 @@ class LearningPathLayout(context: Context) : ViewGroup(context) {
 
     enum class Side { LEFT, RIGHT }
 
-    data class Slot(val xFraction: Float, val yDp: Int, val sizeDp: Int, val side: Side, val labelFraction: Float)
+    data class Slot(val xFraction: Float, val yDp: Int, val sizeDp: Int, val side: Side)
 
     private class Entry(val slot: Slot, val node: View, val label: View, val reached: Boolean)
 
@@ -40,10 +40,19 @@ class LearningPathLayout(context: Context) : ViewGroup(context) {
     private fun labelBounds(entry: Entry, totalWidth: Int): Pair<Int, Int> {
         val nodeX = (entry.slot.xFraction * totalWidth).toInt()
         val radius = context.dp(entry.slot.sizeDp) / 2
-        val start = (entry.slot.labelFraction * totalWidth).toInt()
+        val gap = context.dp(12)
+        val margin = context.dp(8)
         return when (entry.slot.side) {
-            Side.RIGHT -> start to totalWidth
-            Side.LEFT -> start to (nodeX - radius - context.dp(12))
+            Side.RIGHT -> {
+                val start = nodeX + radius + gap
+                val end = totalWidth - margin
+                start to end
+            }
+            Side.LEFT -> {
+                val start = margin
+                val end = nodeX - radius - gap
+                start to end
+            }
         }
     }
 
@@ -52,16 +61,20 @@ class LearningPathLayout(context: Context) : ViewGroup(context) {
         var height = 0
         for (entry in entries) {
             val size = context.dp(entry.slot.sizeDp)
-            entry.node.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+            entry.node.measure(
+                MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+            )
             val (start, end) = labelBounds(entry, width)
+            val maxLabelWidth = (end - start).coerceAtLeast(0)
             entry.label.measure(
-                MeasureSpec.makeMeasureSpec((end - start).coerceAtLeast(0), MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(maxLabelWidth, MeasureSpec.AT_MOST),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
             )
             val bottom = context.dp(entry.slot.yDp) + maxOf(size, entry.label.measuredHeight) / 2
             height = maxOf(height, bottom)
         }
-        setMeasuredDimension(width, height + context.dp(8))
+        setMeasuredDimension(width, height + context.dp(24))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -71,9 +84,14 @@ class LearningPathLayout(context: Context) : ViewGroup(context) {
             val cy = context.dp(entry.slot.yDp)
             val half = entry.node.measuredWidth / 2
             entry.node.layout(cx - half, cy - half, cx + half, cy + half)
-            val (start, _) = labelBounds(entry, width)
+
+            val (start, end) = labelBounds(entry, width)
             val top = cy - entry.label.measuredHeight / 2
-            entry.label.layout(start, top, start + entry.label.measuredWidth, top + entry.label.measuredHeight)
+            val labelLeft = when (entry.slot.side) {
+                Side.RIGHT -> start
+                Side.LEFT -> (end - entry.label.measuredWidth).coerceAtLeast(start)
+            }
+            entry.label.layout(labelLeft, top, labelLeft + entry.label.measuredWidth, top + entry.label.measuredHeight)
         }
     }
 

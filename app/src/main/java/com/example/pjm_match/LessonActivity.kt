@@ -28,7 +28,7 @@ import java.io.File
 
 class LessonActivity : BaseActivity() {
 
-    private val questions = Curriculum.lessonQuestions
+    private lateinit var questions: List<LessonQuestion>
     private var index = 0
     private var answered = false
 
@@ -46,6 +46,10 @@ class LessonActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val selectedCategory = intent.getStringExtra("EXTRA_CATEGORY") ?: intent.getStringExtra("CATEGORY_NAME")
+        questions = Curriculum.getQuestionsForCategory(selectedCategory)
+        val topic = selectedCategory ?: Curriculum.currentTopic.title
+
         scaffold(
             navTab = null,
             footer = {
@@ -54,7 +58,6 @@ class LessonActivity : BaseActivity() {
             },
         ) {
             place(header())
-            val topic = Curriculum.currentTopic.title
             place(eyebrow("$topic · ${Curriculum.currentLesson.title}"), top = 28)
             place(label("Co oznacza ten znak?", 30f, Palette.text, 800), top = 8)
             place(bodyText("Obejrzyj ruch dłoni i wybierz odpowiedź."), top = 8)
