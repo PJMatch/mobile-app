@@ -166,11 +166,3 @@ object Curriculum {
 }
 
 
-object LearnerStats {
-    const val greetingName = "Aniu"
-    const val initial = "A"
-    const val streakDays = 7
-    const val totalXp = 240
-    const val todayXp = 40
-    const val dailyGoalXp = 50
-}
