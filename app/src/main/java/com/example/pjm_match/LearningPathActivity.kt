@@ -12,6 +12,7 @@ import com.example.pjm_match.ui.LearningPathLayout.Slot
 import com.example.pjm_match.ui.MATCH
 import com.example.pjm_match.ui.Palette
 import com.example.pjm_match.ui.WRAP
+import com.example.pjm_match.ui.dp
 import com.example.pjm_match.ui.horizontal
 import com.example.pjm_match.ui.icon
 import com.example.pjm_match.ui.iconTile
@@ -27,12 +28,20 @@ class LearningPathActivity : BaseActivity() {
 
     override val tabRoot = Tab.LEARN
 
+    private var isPathExpanded = false
+    private lateinit var pathContainer: LinearLayout
+
+    private var categoryOffset = 0
+    private lateinit var categoriesContainer: LinearLayout
+
     private val slots = listOf(
-        Slot(0.22f, 34, 42, Side.RIGHT, 0.33f),
-        Slot(0.60f, 108, 42, Side.LEFT, 0.06f),
-        Slot(0.37f, 196, 64, Side.RIGHT, 0.52f),
-        Slot(0.71f, 286, 40, Side.LEFT, 0.12f),
-        Slot(0.42f, 348, 40, Side.RIGHT, 0.55f),
+        Slot(0.18f, 36, 44, Side.RIGHT),
+        Slot(0.82f, 156, 44, Side.LEFT),
+        Slot(0.18f, 276, 56, Side.RIGHT),
+        Slot(0.82f, 396, 44, Side.LEFT),
+        Slot(0.18f, 516, 44, Side.RIGHT),
+        Slot(0.82f, 636, 44, Side.LEFT),
+        Slot(0.18f, 756, 44, Side.RIGHT),
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,10 +56,105 @@ class LearningPathActivity : BaseActivity() {
                 place(pill("${LearnerStats.streakDays} dni", Palette.accent, Palette.accentTint, Icons.pathFlame), WRAP, WRAP, top = 18)
             })
             place(topicCard(), top = 24)
-            place(path(), top = 24)
+            place(sectionTitle("Ścieżka nauki"), top = 24, bottom = 10)
+            pathContainer = place(vertical(), MATCH, WRAP)
+            renderPathSection()
             place(cameraTrainingCard(), top = 28)
-            place(sectionTitle("Odkrywaj dalej"), top = 28, bottom = 14)
-            Curriculum.nextTopics.forEach { place(topicRow(it), bottom = 12) }
+            place(sectionTitle("Odkrywaj dalej"), top = 28, bottom = 10)
+            categoriesContainer = place(vertical(), MATCH, WRAP)
+            renderCategoriesSection()
+        }
+    }
+
+    private fun renderPathSection() {
+        pathContainer.removeAllViews()
+        val visibleLessons = if (isPathExpanded) Curriculum.pathLessons else Curriculum.pathLessons.take(4)
+        val visibleSlots = if (isPathExpanded) slots else slots.take(4)
+
+        val pathLayout = LearningPathLayout(this).apply {
+            visibleLessons.forEachIndexed { index, lesson ->
+                val slot = visibleSlots[index]
+                addStep(slot, pathNode(lesson), pathLabel(lesson, slot.side), lesson.status != LessonStatus.LOCKED)
+            }
+        }
+        pathContainer.place(pathLayout)
+
+        if (!isPathExpanded) {
+            val btn = ActionButton(this, Palette.onPrimary).apply {
+                background = roundedRect(Palette.primary, 18)
+                setContent("Dalsza ścieżka", Icons.pathArrowRight)
+                isClickable = true
+                isFocusable = true
+                onTap(18, Palette.ripple) {
+                    post {
+                        isPathExpanded = true
+                        renderPathSection()
+                    }
+                }
+            }
+            pathContainer.place(btn, MATCH, 52, top = 20)
+        } else {
+            val btn = ActionButton(this, Palette.text).apply {
+                background = roundedRect(Palette.surface, 18, Palette.border, 1)
+                setContent("Zwiń ścieżkę", Icons.lessonClose)
+                isClickable = true
+                isFocusable = true
+                onTap(18, Palette.ripple) {
+                    post {
+                        isPathExpanded = false
+                        renderPathSection()
+                    }
+                }
+            }
+            pathContainer.place(btn, MATCH, 52, top = 20)
+        }
+    }
+
+    private fun renderCategoriesSection() {
+        categoriesContainer.removeAllViews()
+
+        val allTopics = Curriculum.nextTopics
+        val maxOffset = (allTopics.size - 4).coerceAtLeast(0)
+        categoryOffset = categoryOffset.coerceIn(0, maxOffset)
+
+        val visibleTopics = allTopics.subList(categoryOffset, (categoryOffset + 4).coerceAtMost(allTopics.size))
+
+        val controlsBar = horizontal {
+            gravity = Gravity.CENTER_VERTICAL
+            pad(0, 0, 0, 10)
+
+            place(label("Kategorie ${categoryOffset + 1}–${categoryOffset + visibleTopics.size} z ${allTopics.size}", 13.5f, Palette.textSecondary, 700), 0, WRAP, 1f)
+
+            val btnUp = horizontal {
+                background = roundedRect(if (categoryOffset > 0) Palette.tint else Palette.surface, 12, Palette.border, 1)
+                pad(12, 6)
+                place(label("Góra", 12.5f, if (categoryOffset > 0) Palette.primary else Palette.textSecondary, 700))
+                if (categoryOffset > 0) {
+                    onTap(10, Palette.ripple) {
+                        categoryOffset--
+                        renderCategoriesSection()
+                    }
+                }
+            }
+            place(btnUp, WRAP, WRAP, end = 8)
+
+            val btnDown = horizontal {
+                background = roundedRect(if (categoryOffset < maxOffset) Palette.tint else Palette.surface, 12, Palette.border, 1)
+                pad(12, 6)
+                place(label("Dół", 12.5f, if (categoryOffset < maxOffset) Palette.primary else Palette.textSecondary, 700))
+                if (categoryOffset < maxOffset) {
+                    onTap(10, Palette.ripple) {
+                        categoryOffset++
+                        renderCategoriesSection()
+                    }
+                }
+            }
+            place(btnDown, WRAP, WRAP)
+        }
+        categoriesContainer.place(controlsBar)
+
+        visibleTopics.forEach { topic ->
+            categoriesContainer.place(topicRow(topic), bottom = 12)
         }
     }
 
@@ -67,50 +171,58 @@ class LearningPathActivity : BaseActivity() {
         place(progressBar(topic.completedLessons.toFloat() / topic.lessonCount, track = Palette.surface), MATCH, 10, top = 18)
     }
 
-    private fun path(): LearningPathLayout = LearningPathLayout(this).apply {
-        Curriculum.pathLessons.forEachIndexed { index, lesson ->
-            addStep(slots[index], pathNode(lesson), pathLabel(lesson), lesson.status != LessonStatus.LOCKED)
-        }
-    }
-
     private fun pathNode(lesson: PathLesson): View = FrameLayout(this).apply {
         contentDescription = lesson.title
         when (lesson.status) {
             LessonStatus.DONE -> {
                 background = oval(Palette.primary)
                 place(icon(Icons.pathCheck, Palette.onPrimary), WRAP, WRAP, gravity = Gravity.CENTER)
-                onTap(100, Palette.ripple) { toast("Lekcja „${lesson.title}” jest już ukończona") }
+                onTap(100, Palette.ripple) { openLesson(lesson.categoryName) }
             }
             LessonStatus.CURRENT -> {
                 background = oval(Palette.tint, Palette.primary, 2)
                 place(icon(Icons.pathPlay, Palette.primary), WRAP, WRAP, gravity = Gravity.CENTER, start = 3)
-                onTap(100, Palette.ripple) { openLesson() }
+                onTap(100, Palette.ripple) { openLesson(lesson.categoryName) }
             }
             LessonStatus.LOCKED -> {
                 background = oval(Palette.locked)
                 place(icon(Icons.pathLock, Palette.textSecondary), WRAP, WRAP, gravity = Gravity.CENTER)
-                onTap(100, Palette.ripple) { toast("Ukończ najpierw poprzednie lekcje") }
+                onTap(100, Palette.ripple) { openLesson(lesson.categoryName) }
             }
         }
     }
 
-    private fun pathLabel(lesson: PathLesson): View = vertical {
+    private fun pathLabel(lesson: PathLesson, side: Side): View = vertical {
         val locked = lesson.status == LessonStatus.LOCKED
         val current = lesson.status == LessonStatus.CURRENT
+        val alignGravity = if (side == Side.LEFT) Gravity.END else Gravity.START
+
         val titleColor = when {
             locked -> Palette.textSecondary
             current -> Palette.primary
             else -> Palette.text
         }
-        place(label(lesson.title, 18f, titleColor, 600), WRAP, WRAP)
+        place(label(lesson.title, 17f, titleColor, 700) {
+            gravity = alignGravity
+            maxLines = 2
+        }, WRAP, WRAP)
+
         val subtitleColor = if (lesson.status == LessonStatus.DONE) Palette.primary else Palette.textSecondary
-        place(label(lesson.subtitle, 13.5f, subtitleColor, 700), WRAP, WRAP, top = 4)
-        if (current) {
-            place(label("Kontynuuj →", 14f, Palette.primary, 700) {
-                pad(0, 4)
-                onTap(8, Palette.ripple) { openLesson() }
-            }, WRAP, WRAP, top = 4)
+        place(label(lesson.subtitle, 13f, subtitleColor, 500) {
+            gravity = alignGravity
+        }, WRAP, WRAP, top = 2)
+
+        val actionText = when {
+            current -> "Kontynuuj →"
+            !locked -> "Ćwicz →"
+            else -> "Otwórz →"
         }
+        val actionColor = if (locked) Palette.textSecondary else Palette.primary
+        place(label(actionText, 13.5f, actionColor, 700) {
+            gravity = alignGravity
+            pad(0, 2)
+            onTap(8, Palette.ripple) { openLesson(lesson.categoryName) }
+        }, WRAP, WRAP, top = 3)
     }
 
     private fun topicRow(topic: Topic): LinearLayout = horizontal {
@@ -124,7 +236,10 @@ class LearningPathActivity : BaseActivity() {
         val trailing = if (topic.unlocked) icon(Icons.pathArrowRight, Palette.primary) else icon(Icons.pathLockSmall, Palette.textSecondary)
         place(trailing, WRAP, WRAP)
         onTap(20, Palette.ripple) {
-            toast(if (topic.unlocked) "Temat „${topic.title}” pojawi się wkrótce" else "Ten temat odblokujesz ${topic.availability}")
+            val intent = Intent(this@LearningPathActivity, LessonActivity::class.java).apply {
+                putExtra("EXTRA_CATEGORY", topic.title)
+            }
+            startActivity(intent)
         }
     }
 
@@ -147,6 +262,11 @@ class LearningPathActivity : BaseActivity() {
         }, MATCH, 52, top = 18)
     }
 
-    private fun openLesson() = startActivity(Intent(this, LessonActivity::class.java))
+    private fun openLesson(categoryName: String? = null) {
+        val intent = Intent(this, LessonActivity::class.java).apply {
+            if (categoryName != null) putExtra("EXTRA_CATEGORY", categoryName)
+        }
+        startActivity(intent)
+    }
 
 }
