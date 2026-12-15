@@ -21,7 +21,6 @@ import com.example.pjm_match.ui.icon
 import com.example.pjm_match.ui.withAlpha
 import com.example.pjm_match.ui.iconTile
 import com.example.pjm_match.ui.horizontal
-import com.example.pjm_match.ui.icon
 
 class StatsActivity : BaseActivity() {
 
@@ -129,10 +128,10 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 16 }
             }
 
-            val card1 = createMetricCard("${LearningStatistics.totalXp()} XP", "", "Łączne doświadczenie", Palette.accent)
+            val card1 = createMetricCard("${LearningStatistics.totalXp()} XP", Icons.startZap, "Łączne doświadczenie", Palette.accent)
             card1.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 }
 
-            val card2 = createMetricCard("${LearningStatistics.completedCount()}", "", "Ukończone lekcje", Palette.primary)
+            val card2 = createMetricCard("${LearningStatistics.completedCount()}", Icons.profileBook, "Ukończone lekcje", Palette.primary)
             card2.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 }
 
             statsRow1.addView(card1)
@@ -146,10 +145,10 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 28 }
             }
 
-            val card3 = createMetricCard("${LearningStatistics.minutes()} min", "", "Czas nauki łącznie", Palette.primary)
+            val card3 = createMetricCard("${LearningStatistics.minutes()} min", Icons.profileClock, "Czas nauki łącznie", Palette.primary)
             card3.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 }
 
-            val card4 = createMetricCard(LearningStatistics.accuracy()?.let { "$it%" } ?: "—", "", "Poprawne próby", Palette.accent)
+            val card4 = createMetricCard(LearningStatistics.accuracy()?.let { "$it%" } ?: "—", Icons.lessonFeedbackCheck, "Poprawne próby", Palette.accent)
             card4.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 }
 
             statsRow2.addView(card3)
@@ -585,26 +584,26 @@ class StatsActivity : BaseActivity() {
 
             val circleBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(circleBgColor)
+                setColor(circleBgInt)
             }
 
             val iconTile = FrameLayout(this@StatsActivity).apply {
                 background = circleBg
                 layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
-                val iconView = icon(iconSpec, iconColor)
+                val iconView = icon(iconSpec, iconColorInt)
                 addView(iconView, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
             }
 
             val titleView = TextView(this@StatsActivity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(Palette.text)
+                setTextColor(textColorInt)
                 gravity = Gravity.CENTER
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 10, 0, 2)
             }
 
-            addView(iconView)
+            addView(iconTile)
             addView(titleView)
         }
     }

@@ -35,6 +35,8 @@ class RadarChartFullScreenActivity : BaseActivity() {
     private var selectedSignForRadar: SignStat? = null
     private var activeSortMode = 0 // 0: Repetitions desc, 1: Score desc, 2: Name A-Z
     private var searchQuery = ""
+    private var periodTechnique: FloatArray? = null
+    private lateinit var emptyMessage: TextView
 
     private lateinit var scrollView: ScrollView
     private lateinit var radarDateRange: TextView
@@ -121,38 +123,15 @@ class RadarChartFullScreenActivity : BaseActivity() {
         radarHeaderLayout.addView(radarTitleLayout)
         rootLayout.addView(radarHeaderLayout)
 
-        val whiteCardBg = GradientDrawable().apply {
-            setColor(Palette.surface)
-            setStroke(2, Palette.border)
-            cornerRadius = 48f
-        }
-        val radarCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = whiteCardBg
-            setPadding(20, 80, 20, 80)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val radarChartView = RadarChartView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (320 * resources.displayMetrics.density).toInt()
-            )
-        }
-        
-        val emptyMessage = TextView(this).apply {
+        emptyMessage = TextView(this).apply {
             text = "Brak danych o technice"
             gravity = Gravity.CENTER
             setTextColor(Palette.textSecondary)
         }
         fun updateRadarChartTextAndData(newText: String, start: java.util.Date, end: java.util.Date) {
             radarDateRange.text = newText
-            val data = LearningStatistics.technique(start, end)
-            radarChartView.dataPoints = data ?: FloatArray(5)
-            emptyMessage.visibility = if (data == null) android.view.View.VISIBLE else android.view.View.GONE
+            periodTechnique = LearningStatistics.technique(start, end)
+            radarChartView.dataPoints = periodTechnique ?: FloatArray(5)
         }
 
         val filterScroll = android.widget.HorizontalScrollView(this).apply {
@@ -208,7 +187,9 @@ class RadarChartFullScreenActivity : BaseActivity() {
                             val sdf = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
                             val startStr = sdf.format(java.util.Date(selection.first))
                             val endStr = sdf.format(java.util.Date(selection.second))
-                            updateRadarChartTextAndData("$startStr - $endStr", java.util.Date(selection.first), java.util.Date(selection.second))
+                            currentPeriodIndex = index
+                            currentPeriodLabel = "$startStr - $endStr"
+                            updateRadarChartTextAndData(currentPeriodLabel, java.util.Date(selection.first), java.util.Date(selection.second))
                             updateActiveFilter(index)
                             onPeriodChanged()
                         }
@@ -230,7 +211,8 @@ class RadarChartFullScreenActivity : BaseActivity() {
                             2 -> calendar.add(java.util.Calendar.DAY_OF_YEAR, -29)
                             3 -> calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
                         }
-                        updateRadarChartTextAndData(title, calendar.time, end)
+                        updateRadarChartTextAndData(currentPeriodLabel, calendar.time, end)
+                        onPeriodChanged()
                     }
                 }
             }
@@ -473,6 +455,7 @@ class RadarChartFullScreenActivity : BaseActivity() {
             chartModeTitle.text = "Znak: ${selected.name}"
             chartModeScore.text = "${selected.overallScore}%"
             resetRadarBtn.visibility = View.VISIBLE
+            emptyMessage.visibility = View.GONE
 
             radarChartView.dataPoints = floatArrayOf(
                 selected.trajectoryScore / 100f,
@@ -485,10 +468,10 @@ class RadarChartFullScreenActivity : BaseActivity() {
             chartModeTitle.text = "Średnia ogólna z okresu"
             resetRadarBtn.visibility = View.GONE
 
-            val dataPoints = calculateOverallDataPoints(currentSignStats)
-            radarChartView.dataPoints = dataPoints
-            val avgScore = (dataPoints.average() * 100).toInt()
-            chartModeScore.text = "$avgScore%"
+            val dataPoints = periodTechnique
+            radarChartView.dataPoints = dataPoints ?: FloatArray(5)
+            emptyMessage.visibility = if (dataPoints == null) View.VISIBLE else View.GONE
+            chartModeScore.text = dataPoints?.let { "${(it.average() * 100).toInt()}%" } ?: "—"
         }
     }
 
