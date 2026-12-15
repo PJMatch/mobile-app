@@ -39,6 +39,7 @@ object Session {
     fun accessToken(context: Context): String? = prefs(context).getString("access_token", null)
     fun refreshToken(context: Context): String? = prefs(context).getString("refresh_token", null)
     fun username(context: Context): String? = prefs(context).getString("username", null)
+    fun userId(context: Context): String? = prefs(context).getString("user_id", null)
 
     fun save(context: Context, json: JSONObject) {
         val user = json.optJSONObject("user")

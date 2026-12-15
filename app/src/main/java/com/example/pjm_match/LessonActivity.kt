@@ -31,6 +31,14 @@ class LessonActivity : BaseActivity() {
     private lateinit var questions: List<LessonQuestion>
     private var index = 0
     private var answered = false
+    private lateinit var categoryName: String
+    private var sessionId = java.util.UUID.randomUUID().toString()
+    private var earnedXp = 0
+    private var lastAnswerXp = 0
+    private var correctAnswers = 0
+    private var chosenOption: String? = null
+    private var questionDuration = 0L
+    private var activeSince = 0L
 
     private lateinit var progress: ProgressBarView
     private lateinit var counter: TextView
@@ -46,9 +54,27 @@ class LessonActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val selectedCategory = intent.getStringExtra("EXTRA_CATEGORY") ?: intent.getStringExtra("CATEGORY_NAME")
-        questions = Curriculum.getQuestionsForCategory(selectedCategory)
-        val topic = selectedCategory ?: Curriculum.currentTopic.title
+        categoryName = savedInstanceState?.getString("category")
+            ?: intent.getStringExtra("EXTRA_CATEGORY") ?: intent.getStringExtra("CATEGORY_NAME")
+            ?: Curriculum.currentLesson.categoryName
+        val lesson = Curriculum.pathLessons.firstOrNull { it.categoryName == categoryName }
+        if (lesson == null || lesson.status == LessonStatus.LOCKED) {
+            toast("Najpierw ukończ poprzednią lekcję")
+            finish()
+            return
+        }
+        questions = Curriculum.getQuestionsForCategory(categoryName).mapIndexed { i, question ->
+            val options = savedInstanceState?.getStringArrayList("options_$i")
+            if (options == null) question else question.copy(options = options)
+        }
+        index = savedInstanceState?.getInt("index") ?: 0
+        sessionId = savedInstanceState?.getString("session") ?: sessionId
+        earnedXp = savedInstanceState?.getInt("earned_xp") ?: 0
+        lastAnswerXp = savedInstanceState?.getInt("last_answer_xp") ?: 0
+        correctAnswers = savedInstanceState?.getInt("correct_answers") ?: 0
+        val restoredChoice = savedInstanceState?.getString("chosen")
+        val restoredDuration = savedInstanceState?.getLong("duration") ?: 0L
+        val topic = categoryName
 
         scaffold(
             navTab = null,
@@ -58,7 +84,7 @@ class LessonActivity : BaseActivity() {
             },
         ) {
             place(header())
-            place(eyebrow("$topic · ${Curriculum.currentLesson.title}"), top = 28)
+            place(eyebrow(topic), top = 28)
             place(label("Co oznacza ten znak?", 30f, Palette.text, 800), top = 8)
             place(bodyText("Obejrzyj ruch dłoni i wybierz odpowiedź."), top = 8)
             place(videoCard(), MATCH, 280, top = 22)
@@ -66,6 +92,37 @@ class LessonActivity : BaseActivity() {
             feedback = place(vertical(), top = 16)
         }
         showQuestion()
+        questionDuration = restoredDuration
+        restoredChoice?.let { answer(it, restoring = true) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!answered) activeSince = android.os.SystemClock.elapsedRealtime()
+    }
+
+    private fun captureDuration() {
+        if (activeSince != 0L) {
+            questionDuration += android.os.SystemClock.elapsedRealtime() - activeSince
+            activeSince = 0L
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        captureDuration()
+        outState.putString("category", categoryName)
+        outState.putString("session", sessionId)
+        outState.putInt("index", index)
+        outState.putInt("earned_xp", earnedXp)
+        outState.putInt("last_answer_xp", lastAnswerXp)
+        outState.putInt("correct_answers", correctAnswers)
+        outState.putString("chosen", chosenOption)
+        outState.putLong("duration", questionDuration)
+        questions.forEachIndexed { i, question ->
+            outState.putStringArrayList("options_$i", ArrayList(question.options))
+        }
+        super.onSaveInstanceState(outState)
+        if (!answered) activeSince = android.os.SystemClock.elapsedRealtime()
     }
 
     private fun header(): LinearLayout = horizontal {
@@ -114,6 +171,9 @@ class LessonActivity : BaseActivity() {
     private fun showQuestion() {
         val question = questions[index]
         answered = false
+        chosenOption = null
+        questionDuration = 0L
+        activeSince = android.os.SystemClock.elapsedRealtime()
         progress.fraction = index.toFloat() / questions.size
         counter.text = "${index + 1} / ${questions.size}"
         motionTitle.text = question.motion ?: "Obejrzyj ruch dłoni"
@@ -145,11 +205,19 @@ class LessonActivity : BaseActivity() {
         onTap(18, Palette.ripple) { answer(option) }
     }
 
-    private fun answer(option: String) {
+    private fun answer(option: String, restoring: Boolean = false) {
         if (answered) return
         answered = true
         val question = questions[index]
         val correct = option == question.answer
+        chosenOption = option
+        captureDuration()
+        if (!restoring) {
+            lastAnswerXp = LearningStatistics.recordAttempt(correct, 0, questionDuration,
+                eventId = "$sessionId:$index", questionId = Curriculum.questionId(categoryName, question.answer))
+            earnedXp += lastAnswerXp
+            if (correct) correctAnswers++
+        }
 
         optionViews.forEach { (text, view) ->
             val isAnswer = text == question.answer
@@ -165,7 +233,8 @@ class LessonActivity : BaseActivity() {
         showFeedback(question, correct)
         nextButton.isEnabled = true
         footerNote.text = if (correct) {
-            "Dobra odpowiedź!"
+            if (lastAnswerXp > 0) "+$lastAnswerXp XP · W tej lekcji: $earnedXp XP"
+            else "Dobra odpowiedź! XP za to pytanie zostało już zdobyte."
         } else {
             "Następnym razem się uda. Ćwiczenie czyni mistrza."
         }
@@ -196,7 +265,15 @@ class LessonActivity : BaseActivity() {
     private fun next() {
         if (!answered) return
         if (index == questions.lastIndex) {
-            toast("Quiz zakończony!", long = true)
+            val completed = LearningStatistics.completeLesson(
+                Curriculum.lessonId(categoryName), categoryName, correctAnswers, questions.size,
+            )
+            val message = if (completed) {
+                "Lekcja ukończona! Wszystkie odpowiedzi poprawne · +$earnedXp XP"
+            } else {
+                "Wynik: $correctAnswers / ${questions.size} · +$earnedXp XP. Powtórz lekcję i odpowiedz poprawnie na wszystkie pytania."
+            }
+            toast(message, long = true)
             finish()
             return
         }
@@ -250,6 +327,7 @@ class LessonActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        captureDuration()
         super.onPause()
         if (::videoView.isInitialized) videoView.pause()
     }

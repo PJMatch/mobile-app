@@ -29,6 +29,15 @@ class StatsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun render() {
         scaffold(Tab.STATS) {
             val tagTextView = TextView(this@StatsActivity).apply {
                 text = "TWÓJ ROZWÓJ"
@@ -361,7 +370,7 @@ class StatsActivity : BaseActivity() {
             }
 
             val topicsCount = TextView(this@StatsActivity).apply {
-                text = "${LearningStatistics.completedCount()} / 24 lekcje"
+                text = "${LearningStatistics.completedCount()} / ${Curriculum.categories.size} lekcji"
                 textSize = 13f
                 setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -381,7 +390,9 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 32 }
             }
 
-            val topics = listOf("Powitania" to 5, "Liczby" to 4, "Rodzina" to 5, "Jedzenie" to 4, "Codzienne zwroty" to 6).map { (name, total) ->
+            val topics = Curriculum.nextTopics.map { topic ->
+                val name = topic.title
+                val total = topic.lessonCount
                 val completed = LearningStatistics.completedIn(name).coerceAtMost(total)
                 name to ("$completed / $total" to completed.toFloat() / total)
             }
