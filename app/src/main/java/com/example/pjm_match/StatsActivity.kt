@@ -1,7 +1,10 @@
 package com.example.pjm_match
 
+import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -10,10 +13,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.pjm_match.ui.IconSpec
+import com.example.pjm_match.ui.Palette
 import com.example.pjm_match.ui.WRAP
 import com.example.pjm_match.ui.dp
 import com.example.pjm_match.ui.dpf
 import com.example.pjm_match.ui.icon
+import com.example.pjm_match.ui.withAlpha
 
 class StatsActivity : BaseActivity() {
 
@@ -26,7 +31,7 @@ class StatsActivity : BaseActivity() {
             val tagTextView = TextView(this@StatsActivity).apply {
                 text = "TWÓJ ROZWÓJ"
                 textSize = 11f
-                setTextColor(Color.parseColor("#F58220"))
+                setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 letterSpacing = 0.1f
                 setPadding(0, 0, 0, 8)
@@ -35,7 +40,7 @@ class StatsActivity : BaseActivity() {
             val titleTextView = TextView(this@StatsActivity).apply {
                 text = "Widać postępy!"
                 textSize = 28f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 0, 0, 6)
             }
@@ -43,7 +48,7 @@ class StatsActivity : BaseActivity() {
             val subtitleTextView = TextView(this@StatsActivity).apply {
                 text = "Każdy gest ma znaczenie. Tak trzymaj, Aniu."
                 textSize = 13f
-                setTextColor(Color.parseColor("#7E7A93"))
+                setTextColor(Palette.textSecondary)
                 setPadding(0, 0, 0, 32)
             }
 
@@ -52,7 +57,7 @@ class StatsActivity : BaseActivity() {
             addView(subtitleTextView)
 
             val bannerBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#2B2D91"))
+                setColor(Palette.hero)
                 cornerRadius = 48f
             }
 
@@ -75,13 +80,13 @@ class StatsActivity : BaseActivity() {
             val bannerSub1 = TextView(this@StatsActivity).apply {
                 text = "Twoja aktualna seria"
                 textSize = 12f
-                setTextColor(Color.parseColor("#D0C9FF"))
+                setTextColor(Palette.heroSubtext)
             }
 
             val bannerTitle = TextView(this@StatsActivity).apply {
                 text = "7 dni z rzędu"
                 textSize = 22f
-                setTextColor(Color.WHITE)
+                setTextColor(Palette.onPrimary)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 4, 0, 4)
             }
@@ -89,7 +94,7 @@ class StatsActivity : BaseActivity() {
             val bannerSub2 = TextView(this@StatsActivity).apply {
                 text = "Twój najlepszy wynik. Brawo!"
                 textSize = 11f
-                setTextColor(Color.parseColor("#D0C9FF"))
+                setTextColor(Palette.heroSubtext)
             }
 
             bannerTextContainer.addView(bannerSub1)
@@ -97,14 +102,14 @@ class StatsActivity : BaseActivity() {
             bannerTextContainer.addView(bannerSub2)
 
             val flameCircleBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#3D3FC7"))
+                setColor(Palette.heroIcon)
                 cornerRadius = dpf(24)
             }
 
             val flameIconView = FrameLayout(this@StatsActivity).apply {
                 background = flameCircleBg
                 layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-                val flameIcon = icon(Icons.startFlame, Color.WHITE)
+                val flameIcon = icon(Icons.startFlame, Palette.accent)
                 addView(flameIcon, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
             }
 
@@ -121,10 +126,10 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 16 }
             }
 
-            val card1 = createMetricCard("240 XP", Icons.startZap, "Łączne doświadczenie", "#F58220")
+            val card1 = createMetricCard("240 XP", Icons.startZap, "Łączne doświadczenie", Palette.accent)
             card1.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 }
 
-            val card2 = createMetricCard("2", Icons.navRoute, "Ukończone lekcje", "#2B2D91")
+            val card2 = createMetricCard("2", Icons.navRoute, "Ukończone lekcje", Palette.primary)
             card2.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 }
 
             statsRow1.addView(card1)
@@ -138,10 +143,10 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 28 }
             }
 
-            val card3 = createMetricCard("38 min", Icons.navChart, "Czas nauki łącznie", "#2B2D91")
+            val card3 = createMetricCard("38 min", Icons.navChart, "Czas nauki łącznie", Palette.primary)
             card3.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 }
 
-            val card4 = createMetricCard("92%", Icons.startTarget, "Poprawne odpowiedzi", "#F58220")
+            val card4 = createMetricCard("92%", Icons.startTarget, "Poprawne odpowiedzi", Palette.accent)
             card4.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 }
 
             statsRow2.addView(card3)
@@ -150,14 +155,15 @@ class StatsActivity : BaseActivity() {
             addView(statsRow1)
             addView(statsRow2)
 
-            val whiteCardBg = GradientDrawable().apply {
-                setColor(Color.WHITE)
+            fun cardBg() = GradientDrawable().apply {
+                setColor(Palette.surface)
+                setStroke(2, Palette.border)
                 cornerRadius = 48f
             }
 
             val chartCard = LinearLayout(this@StatsActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = whiteCardBg
+                background = cardBg()
                 setPadding(40, 36, 40, 36)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -179,14 +185,14 @@ class StatsActivity : BaseActivity() {
             val chartMainTitle = TextView(this@StatsActivity).apply {
                 text = "Twój tydzień"
                 textSize = 17f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
 
             val chartSubtitle = TextView(this@StatsActivity).apply {
                 text = "Dzisiaj (kliknij, by powiększyć)"
                 textSize = 11f
-                setTextColor(Color.parseColor("#7E7A93"))
+                setTextColor(Palette.textSecondary)
                 setPadding(0, 2, 0, 0)
             }
 
@@ -196,7 +202,7 @@ class StatsActivity : BaseActivity() {
             val chartXpText = TextView(this@StatsActivity).apply {
                 text = "240 XP"
                 textSize = 15f
-                setTextColor(Color.parseColor("#F58220"))
+                setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
 
@@ -234,14 +240,14 @@ class StatsActivity : BaseActivity() {
                 val valView = TextView(this@StatsActivity).apply {
                     text = valueStr
                     textSize = 10f
-                    setTextColor(if (isActive) Color.parseColor("#2B2D91") else Color.parseColor("#7E7A93"))
+                    setTextColor(if (isActive) Palette.text else Palette.textSecondary)
                     gravity = Gravity.CENTER
                     if (isActive) setTypeface(null, android.graphics.Typeface.BOLD)
                     setPadding(0, 0, 0, 8)
                 }
 
                 val barBg = GradientDrawable().apply {
-                    setColor(if (isActive) Color.parseColor("#F58220") else Color.parseColor("#FBD6A4"))
+                    setColor(if (isActive) Palette.accent else Palette.accentTint)
                     cornerRadius = 16f
                 }
 
@@ -253,7 +259,7 @@ class StatsActivity : BaseActivity() {
                 val labelView = TextView(this@StatsActivity).apply {
                     text = dayName
                     textSize = 11f
-                    setTextColor(if (isActive) Color.parseColor("#2B2D91") else Color.parseColor("#7E7A93"))
+                    setTextColor(if (isActive) Palette.text else Palette.textSecondary)
                     gravity = Gravity.CENTER
                     if (isActive) setTypeface(null, android.graphics.Typeface.BOLD)
                     setPadding(0, 8, 0, 0)
@@ -289,14 +295,14 @@ class StatsActivity : BaseActivity() {
             val radarTitle = TextView(this@StatsActivity).apply {
                 text = "Analiza techniki"
                 textSize = 18f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
 
             val radarDateRange = TextView(this@StatsActivity).apply {
                 text = "Dzisiaj (kliknij, by powiększyć i zobaczyć szczegóły znaków)"
                 textSize = 13f
-                setTextColor(Color.parseColor("#F58220"))
+                setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 4, 0, 0)
             }
@@ -309,7 +315,7 @@ class StatsActivity : BaseActivity() {
 
             val radarCard = LinearLayout(this@StatsActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = whiteCardBg.constantState?.newDrawable() as GradientDrawable
+                background = cardBg()
                 setPadding(20, 40, 20, 40)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -343,7 +349,7 @@ class StatsActivity : BaseActivity() {
             val topicsTitle = TextView(this@StatsActivity).apply {
                 text = "Twoje tematy"
                 textSize = 18f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -351,7 +357,7 @@ class StatsActivity : BaseActivity() {
             val topicsCount = TextView(this@StatsActivity).apply {
                 text = "2 / 24 lekcje"
                 textSize = 13f
-                setTextColor(Color.parseColor("#F58220"))
+                setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
 
@@ -361,7 +367,7 @@ class StatsActivity : BaseActivity() {
 
             val topicsCard = LinearLayout(this@StatsActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = whiteCardBg.constantState?.newDrawable() as GradientDrawable
+                background = cardBg()
                 setPadding(40, 32, 40, 32)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -395,7 +401,7 @@ class StatsActivity : BaseActivity() {
                 val nameView = TextView(this@StatsActivity).apply {
                     text = name
                     textSize = 13f
-                    setTextColor(Color.parseColor("#2B2D91"))
+                    setTextColor(Palette.text)
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -403,14 +409,14 @@ class StatsActivity : BaseActivity() {
                 val countView = TextView(this@StatsActivity).apply {
                     text = countText
                     textSize = 12f
-                    setTextColor(Color.parseColor("#7E7A93"))
+                    setTextColor(Palette.textSecondary)
                 }
 
                 topRow.addView(nameView)
                 topRow.addView(countView)
 
                 val trackBg = GradientDrawable().apply {
-                    setColor(Color.parseColor("#E6E8F5"))
+                    setColor(Palette.tint)
                     cornerRadius = 8f
                 }
 
@@ -426,7 +432,7 @@ class StatsActivity : BaseActivity() {
 
                 if (fillRatio > 0f) {
                     val fillBg = GradientDrawable().apply {
-                        setColor(Color.parseColor("#2B2D91"))
+                        setColor(Palette.primary)
                         cornerRadius = 8f
                     }
                     val fillView = View(this@StatsActivity).apply {
@@ -446,7 +452,7 @@ class StatsActivity : BaseActivity() {
 
                 if (index < topics.size - 1) {
                     val divider = View(this@StatsActivity).apply {
-                        setBackgroundColor(Color.parseColor("#F0F1FA"))
+                        setBackgroundColor(Palette.border)
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             1
@@ -467,7 +473,7 @@ class StatsActivity : BaseActivity() {
             val badgesTitle = TextView(this@StatsActivity).apply {
                 text = "Małe powody do dumy"
                 textSize = 18f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -475,7 +481,7 @@ class StatsActivity : BaseActivity() {
             val badgesCount = TextView(this@StatsActivity).apply {
                 text = "2 / 6"
                 textSize = 13f
-                setTextColor(Color.parseColor("#F58220"))
+                setTextColor(Palette.accent)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
 
@@ -491,13 +497,13 @@ class StatsActivity : BaseActivity() {
                 ).apply { bottomMargin = 24 }
             }
 
-            val badge1 = createBadgeItem(Icons.pathHand, "Pierwszy gest", "Pierwsza lekcja", "#E8EAF9", "#2B2D91", true)
+            val badge1 = createBadgeItem(Icons.pathHand, "Pierwszy gest", "Pierwsza lekcja", Palette.tint, Palette.primary, true)
             badge1.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-            val badge2 = createBadgeItem(Icons.startFlame, "7 dni razem", "Tydzień nauki", "#FEF0DF", "#F58220", true)
+            val badge2 = createBadgeItem(Icons.startFlame, "7 dni razem", "Tydzień nauki", Palette.accentTint, Palette.accent, true)
             badge2.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-            val badge3 = createBadgeItem(Icons.pathLock, "Mistrz liczb", "Jeszcze przed Tobą", "#E5ECEE", "#7E7A93", false)
+            val badge3 = createBadgeItem(Icons.pathLock, "Mistrz liczb", "Jeszcze przed Tobą", Palette.tint, Palette.textSecondary, false)
             badge3.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
             badgesRow.addView(badge1)
@@ -508,9 +514,10 @@ class StatsActivity : BaseActivity() {
         }
     }
 
-    private fun createMetricCard(value: String, iconSpec: IconSpec, label: String, iconColorHex: String): LinearLayout {
+    private fun createMetricCard(value: String, iconSpec: IconSpec, label: String, iconColor: Int): LinearLayout {
         val cardBg = GradientDrawable().apply {
-            setColor(Color.WHITE)
+            setColor(Palette.surface)
+            setStroke(2, Palette.border)
             cornerRadius = 36f
         }
 
@@ -527,12 +534,12 @@ class StatsActivity : BaseActivity() {
             val valueView = TextView(this@StatsActivity).apply {
                 text = value
                 textSize = 20f
-                setTextColor(Color.parseColor("#2B2D91"))
+                setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
-            val iconView = icon(iconSpec, Color.parseColor(iconColorHex))
+            val iconView = icon(iconSpec, iconColor)
 
             topRow.addView(valueView)
             topRow.addView(iconView)
@@ -540,7 +547,7 @@ class StatsActivity : BaseActivity() {
             val labelView = TextView(this@StatsActivity).apply {
                 text = label
                 textSize = 11f
-                setTextColor(Color.parseColor("#7E7A93"))
+                setTextColor(Palette.textSecondary)
                 setPadding(0, 8, 0, 0)
             }
 
@@ -549,29 +556,29 @@ class StatsActivity : BaseActivity() {
         }
     }
 
-    private fun createBadgeItem(iconSpec: IconSpec, title: String, subtitle: String, circleBgHex: String, textColorHex: String, isUnlocked: Boolean): LinearLayout {
+    private fun createBadgeItem(iconSpec: IconSpec, title: String, subtitle: String, circleBgColor: Int, iconColor: Int, isUnlocked: Boolean): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(8, 8, 8, 8)
-            if (!isUnlocked) alpha = 0.75f
+            if (!isUnlocked) alpha = 0.55f
 
             val circleBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(circleBgHex))
+                setColor(circleBgColor)
             }
 
             val iconTile = FrameLayout(this@StatsActivity).apply {
                 background = circleBg
                 layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
-                val iconView = icon(iconSpec, Color.parseColor(textColorHex))
+                val iconView = icon(iconSpec, iconColor)
                 addView(iconView, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
             }
 
             val titleView = TextView(this@StatsActivity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(Color.parseColor(textColorHex))
+                setTextColor(Palette.text)
                 gravity = Gravity.CENTER
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 10, 0, 2)
@@ -580,7 +587,7 @@ class StatsActivity : BaseActivity() {
             val subtitleView = TextView(this@StatsActivity).apply {
                 text = subtitle
                 textSize = 10f
-                setTextColor(Color.parseColor("#7E7A93"))
+                setTextColor(Palette.textSecondary)
                 gravity = Gravity.CENTER
             }
 
@@ -591,7 +598,7 @@ class StatsActivity : BaseActivity() {
     }
 }
 
-class RadarChartView(context: android.content.Context) : android.view.View(context) {
+class RadarChartView(context: Context) : View(context) {
     var dataPoints: FloatArray = floatArrayOf(0.75f, 0.8f, 0.6f, 0.9f, 0.85f)
         set(value) {
             field = value
@@ -600,36 +607,37 @@ class RadarChartView(context: android.content.Context) : android.view.View(conte
 
     private val labels = arrayOf("Trajektoria\nruchu", "Płynność", "Prędkość", "Orientacja\ndłoni", "Ułożenie\npalców")
 
-    private val path = android.graphics.Path()
-    private val dataPath = android.graphics.Path()
+    private val path = Path()
+    private val dataPath = Path()
 
     private val density = context.resources.displayMetrics.density
 
-    private val gridPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#E6E8F5")
-        style = android.graphics.Paint.Style.STROKE
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
 
-    private val dataPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#4D2B2D91")
-        style = android.graphics.Paint.Style.FILL
+    private val dataPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
 
-    private val dataStrokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#2B2D91")
-        style = android.graphics.Paint.Style.STROKE
+    private val dataStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
         strokeWidth = 2f * density
     }
 
-    private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#7E7A93")
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 10f * density
-        textAlign = android.graphics.Paint.Align.CENTER
+        textAlign = Paint.Align.CENTER
     }
 
-    override fun onDraw(canvas: android.graphics.Canvas) {
+    override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+
+        gridPaint.color = Palette.border
+        dataPaint.color = Palette.primary.withAlpha(0.3f)
+        dataStrokePaint.color = Palette.primary
+        textPaint.color = Palette.textSecondary
 
         val cx = width / 2f
         val cy = height / 2f
