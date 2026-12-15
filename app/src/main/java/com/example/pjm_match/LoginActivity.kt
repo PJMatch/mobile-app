@@ -200,25 +200,6 @@ class LoginActivity : BaseActivity() {
             }
         }
 
-        val debugSkipButtonDrawable = GradientDrawable().apply {
-            setColor(Palette.accentTint)
-            setStroke(2, Palette.accent)
-            cornerRadius = 32f
-        }
-
-        val debugSkipButton = Button(this).apply {
-            text = "Pomiń logowanie (DEBUG)"
-            textSize = 14f
-            setTextColor(Palette.accent)
-            background = debugSkipButtonDrawable
-            setPadding(32, 28, 32, 28)
-            setOnClickListener {
-                val intent = Intent(this@LoginActivity, MainActivity::class.java)
-                startActivity(intent)
-                finish()
-            }
-        }
-
         rootLayout.addView(titleTextView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -265,11 +246,6 @@ class LoginActivity : BaseActivity() {
         ))
 
         rootLayout.addView(registerButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 24 })
-
-        rootLayout.addView(debugSkipButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
