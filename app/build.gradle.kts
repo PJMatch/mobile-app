@@ -15,6 +15,18 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Adres serwera ustawiasz w gradle.properties: pjmatch.apiDomain i pjmatch.apiProtocol.
+        val apiDomain = (project.findProperty("pjmatch.apiDomain") as String?)?.trim()?.trimEnd('/')
+            ?.takeIf { it.isNotEmpty() } ?: "10.0.2.2:8080"
+        val apiProtocol = (project.findProperty("pjmatch.apiProtocol") as String?)?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: "http"
+        buildConfigField("String", "API_DOMAIN", "\"$apiDomain\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiProtocol://$apiDomain/api/v1\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     packaging {
