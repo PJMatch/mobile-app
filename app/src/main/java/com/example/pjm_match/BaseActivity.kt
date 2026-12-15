@@ -45,6 +45,7 @@ abstract class BaseActivity : AppCompatActivity() {
         ThemeManager.applyTheme(this)
         appliedThemeIsDark = Palette.isDark
         super.onCreate(savedInstanceState)
+        LearningStatistics.initialize(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
@@ -59,6 +60,7 @@ abstract class BaseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        LearningStatistics.initialize(this)
         ThemeManager.applyTheme(this)
         if (appliedThemeIsDark != Palette.isDark) {
             recreate()

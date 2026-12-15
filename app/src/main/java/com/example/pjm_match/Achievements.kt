@@ -11,17 +11,21 @@ data class Achievement(
 )
 
 object Achievements {
-    // Temporary presentation data. Connect statuses to saved learning progress later.
-    val all = listOf(
+    private val definitions = listOf(
         Achievement("first_lesson", "Pierwszy krok", "Ukończ pierwszą lekcję.", Icons.pathHand),
         Achievement("seven_day_streak", "7 dni razem", "Ucz się przez 7 kolejnych dni.", Icons.startFlame),
-        Achievement("numbers", "Mistrz liczb", "Ukończ wszystkie lekcje z liczb.", Icons.pathHash),
-        Achievement("perfect_lesson", "Bez pomyłki", "Ukończ lekcję ze wszystkimi poprawnymi odpowiedziami.", Icons.lessonFeedbackCheck),
+        Achievement("communication", "Mistrz komunikacji", "Ukończ lekcję „Pytania i Komunikacja”.", Icons.pathMessages),
         Achievement("daily_goal", "Mały cel, wielki krok", "Osiągnij dzienny cel XP pierwszy raz.", Icons.startTarget),
-        Achievement("greetings", "Znam powitania", "Ukończ wszystkie lekcje z powitań.", Icons.pathMessages),
+        Achievement("family", "Znam rodzinę", "Ukończ lekcję „Rodzina i Osoby”.", Icons.pathUsers),
         Achievement("ten_signs", "Kolekcjoner znaków", "Poprawnie rozpoznaj 10 różnych znaków.", Icons.trSparkles),
-        Achievement("ten_lessons", "Wytrwały uczeń", "Ukończ 10 różnych lekcji.", Icons.profileBook),
+        Achievement("five_lessons", "Wytrwały uczeń", "Ukończ 5 różnych lekcji.", Icons.profileBook),
     )
+
+    val all: List<Achievement>
+        get() {
+            val unlocked = LearningStatistics.unlockedAchievements()
+            return definitions.map { it.copy(isUnlocked = it.id in unlocked) }
+        }
 
     val unlockedCount: Int
         get() = all.count { it.isUnlocked }

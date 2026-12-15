@@ -13,5 +13,6 @@ object DailyGoalSettings {
         require(xp in options)
         context.getSharedPreferences("daily_goal", Context.MODE_PRIVATE)
             .edit().putInt("xp", xp).apply()
+        LearningStatistics.initialize(context)
     }
 }

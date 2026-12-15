@@ -31,6 +31,7 @@ class MainActivity : BaseActivity() {
     private lateinit var profileInitial: android.widget.TextView
     private lateinit var goalContainer: LinearLayout
     private lateinit var statsContainer: LinearLayout
+    private lateinit var lessonContainer: LinearLayout
 
     override fun onResume() {
         super.onResume()
@@ -40,6 +41,8 @@ class MainActivity : BaseActivity() {
         statsContainer.place(statsRow())
         goalContainer.removeAllViews()
         goalContainer.place(dailyGoalCard())
+        lessonContainer.removeAllViews()
+        lessonContainer.place(lessonHero())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +56,7 @@ class MainActivity : BaseActivity() {
             statsContainer = place(vertical { place(statsRow()) }, top = 24)
             goalContainer = place(vertical { place(dailyGoalCard()) }, top = 16)
             place(sectionTitle("Czas na kolejny gest"), top = 32, bottom = 14)
-            place(lessonHero())
+            lessonContainer = place(vertical { place(lessonHero()) })
             place(shortcutsRow(), top = 20)
         }
     }
@@ -113,7 +116,7 @@ class MainActivity : BaseActivity() {
             place(vertical {
                 place(label("TWOJA ŚCIEŻKA · PJM", 12f, Palette.accentStrong, 700) { letterSpacing = 0.04f })
                 place(label("Ucz się", 32f, Palette.onPrimary, 700), top = 8)
-                place(label("${topic.title} · Lekcja ${Curriculum.currentLessonNumber} z ${topic.lessonCount}", 15f, Palette.heroSubtext), top = 6)
+                place(label("${topic.title} · Lekcja ${Curriculum.currentLessonNumber} z ${Curriculum.categories.size}", 15f, Palette.heroSubtext), top = 6)
             }, 0, WRAP, 1f)
             place(FrameLayout(context).apply {
                 background = roundedRect(Palette.heroIcon, 22)
@@ -123,12 +126,14 @@ class MainActivity : BaseActivity() {
         })
         place(horizontal {
             place(label(lesson.title, 15f, Palette.onPrimary, 500), 0, WRAP, 1f)
-            place(label("${Curriculum.lessonQuestions.size} pytań", 15f, Palette.heroSubtext, 700), WRAP, WRAP)
+            place(label("${Curriculum.getQuestionsForCategory(lesson.categoryName).size} pytań", 15f, Palette.heroSubtext, 700), WRAP, WRAP)
         }, top = 22)
         place(ActionButton(context, Palette.heroButtonText).apply {
             background = roundedRect(Palette.surface, 18)
-            setContent("Kontynuuj lekcję", Icons.startArrowRight)
-            onTap(18, Palette.ripple) { startActivity(Intent(this@MainActivity, LessonActivity::class.java)) }
+            setContent(if (Curriculum.pathLessons.all { it.status == LessonStatus.DONE }) "Powtórz lekcję" else "Kontynuuj lekcję", Icons.startArrowRight)
+            onTap(18, Palette.ripple) {
+                startActivity(Intent(this@MainActivity, LessonActivity::class.java).putExtra("EXTRA_CATEGORY", lesson.categoryName))
+            }
         }, MATCH, 52, top = 22)
     }
 
