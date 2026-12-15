@@ -1,5 +1,8 @@
 package com.example.pjm_match
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -11,7 +14,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.pjm_match.ui.*
@@ -72,7 +75,7 @@ class RegisterActivity : BaseActivity() {
                 background = null
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or if (password)
-                    InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 typeface = Fonts.weight(400)
                 if (password) transformationMethod = PasswordTransformationMethod.getInstance()
                 imeOptions = if (id == CONFIRM_ID) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
@@ -103,30 +106,12 @@ class RegisterActivity : BaseActivity() {
             return input
         }
 
-        nameInput = field("Imię", "Wpisz swoje imię", NAME_ID, false)
+        nameInput = field("Login", "Wpisz login (3–50 znaków)", NAME_ID, false)
         nameInput.setText(savedInstanceState?.getString("name").orEmpty())
-        val password = field("Hasło", "Wpisz hasło", PASSWORD_ID, true)
+        val password = field("Hasło", "Wpisz hasło (min. 8 znaków)", PASSWORD_ID, true)
         val confirmation = field("Powtórz hasło", "Wpisz ponownie hasło", CONFIRM_ID, true)
 
-        fun validate() {
-            nameInput.error = null
-            password.error = null
-            confirmation.error = null
-            val invalid = when {
-                nameInput.text.isBlank() -> nameInput.also { it.error = "Wpisz swoje imię" }
-                password.text.isEmpty() -> password.also { it.error = "Wpisz hasło" }
-                confirmation.text.isEmpty() -> confirmation.also { it.error = "Powtórz hasło" }
-                password.text.toString() != confirmation.text.toString() ->
-                    confirmation.also { it.error = "Hasła muszą być takie same" }
-                else -> null
-            }
-            if (invalid != null) invalid.requestFocus()
-            else Toast.makeText(this,
-                "Formularz jest poprawny. Tworzenie konta nie jest jeszcze dostępne.",
-                Toast.LENGTH_LONG).show()
-        }
-
-        column.place(Button(this).apply {
+        val submitButton = Button(this).apply {
             text = "Załóż konto"
             textSize = 16f
             typeface = Fonts.weight(600)
@@ -134,8 +119,63 @@ class RegisterActivity : BaseActivity() {
             setTextColor(Color.WHITE)
             background = roundedRect(buttonColor, 16, accentColor, 1.5f)
             minimumHeight = dp(56)
-            onTap(16, Palette.ripple) { validate() }
-        }, top = 8)
+        }
+
+        fun setBusy(busy: Boolean, busyText: String = "") {
+            submitButton.isEnabled = !busy
+            submitButton.text = if (busy) busyText else "Załóż konto"
+        }
+
+        fun validate() {
+            if (!submitButton.isEnabled) return
+            nameInput.error = null
+            password.error = null
+            confirmation.error = null
+            val username = nameInput.text.toString().trim()
+            val passwordText = password.text.toString()
+            val invalid = when {
+                username.isEmpty() -> nameInput.also { it.error = "Wpisz login" }
+                username.length !in 3..50 -> nameInput.also { it.error = "Login musi mieć 3–50 znaków" }
+                passwordText.isEmpty() -> password.also { it.error = "Wpisz hasło" }
+                passwordText.length !in 8..72 -> password.also { it.error = "Hasło musi mieć 8–72 znaki" }
+                confirmation.text.isEmpty() -> confirmation.also { it.error = "Powtórz hasło" }
+                passwordText != confirmation.text.toString() ->
+                    confirmation.also { it.error = "Hasła muszą być takie same" }
+                else -> null
+            }
+            if (invalid != null) {
+                invalid.requestFocus()
+                return
+            }
+            setBusy(true, "Tworzenie konta…")
+            AuthApi.register(username, passwordText) { result ->
+                if (isFinishing || isDestroyed) return@register
+                when (result) {
+                    is ApiResult.Failure -> {
+                        setBusy(false)
+                        if (result.status == 409) nameInput.apply { error = "Ten login jest już zajęty"; requestFocus() }
+                        else toast(AuthApi.message(result, AuthApi.Action.REGISTER), long = true)
+                    }
+                    // Rejestracja nie loguje automatycznie: najpierw klucze, potem /auth/login/app.
+                    is ApiResult.Success -> showRecoveryKeys(result.value) {
+                        setBusy(true, "Logowanie…")
+                        AuthApi.login(this, username, passwordText) { login ->
+                            if (isFinishing || isDestroyed) return@login
+                            when (login) {
+                                is ApiResult.Success -> openMain()
+                                is ApiResult.Failure -> {
+                                    toast("Konto utworzone. Zaloguj się.", long = true)
+                                    finish()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        submitButton.onTap(16, Palette.ripple) { validate() }
+        column.place(submitButton, top = 8)
         confirmation.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) { validate(); true } else false
         }
@@ -154,6 +194,38 @@ class RegisterActivity : BaseActivity() {
         })
         setContentView(scroll)
         ViewCompat.requestApplyInsets(scroll)
+    }
+
+    /** Klucze są pokazywane tylko raz: serwer trzyma wyłącznie ich hashe. */
+    private fun showRecoveryKeys(keys: List<String>, onDone: () -> Unit) {
+        if (keys.isEmpty()) { onDone(); return }
+        val text = keys.joinToString("\n")
+        AlertDialog.Builder(this)
+            .setTitle("Zapisz klucze odzyskiwania")
+            .setMessage("Każdy klucz działa jeden raz i pozwala odzyskać konto, gdy zapomnisz hasła. " +
+                "Nie zobaczysz ich ponownie.\n\n$text")
+            .setCancelable(false)
+            .setNeutralButton("Kopiuj", null)
+            .setPositiveButton("Zapisałem klucze") { _, _ -> onDone() }
+            .create()
+            .apply {
+                setOnShowListener {
+                    // Kopiowanie nie zamyka okna.
+                    getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        val clipboard = getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Klucze odzyskiwania PJMatch", text))
+                        toast("Skopiowano klucze")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun openMain() {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        })
+        finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

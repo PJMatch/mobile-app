@@ -10,7 +10,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import com.example.pjm_match.ui.Palette
 import com.example.pjm_match.ui.icon
 
@@ -18,6 +17,12 @@ class LoginActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+
+        // Zapisana sesja: od razu do aplikacji. Wygasły access token odnawia się refresh tokenem.
+        if (Session.isLoggedIn(this)) {
+            openMain()
+            return
+        }
 
         val scrollView = ScrollView(this).apply {
             setBackgroundColor(Palette.background)
@@ -47,7 +52,7 @@ class LoginActivity : BaseActivity() {
         }
 
         val emailLabelTextView = TextView(this).apply {
-            text = "Adres e-mail"
+            text = "Login"
             textSize = 14f
             setTextColor(Palette.text)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -66,21 +71,21 @@ class LoginActivity : BaseActivity() {
             setPadding(32, 16, 32, 16)
         }
 
-        val emailIconView = icon(Icons.loginMail, Palette.textSecondary).apply {
+        val emailIconView = icon(Icons.navUser, Palette.textSecondary).apply {
             imageTintList = ColorStateList.valueOf(Palette.textSecondary)
         }
 
         val standardTypeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
 
         val emailEditText = EditText(this).apply {
-            hint = "Wpisz swój adres e-mail"
+            hint = "Wpisz swój login"
             setHintTextColor(Palette.textMuted)
             setTextColor(Palette.text)
             textSize = 15f
             typeface = standardTypeface
             background = null
             setSingleLine(true)
-            inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = 20
             }
@@ -162,16 +167,24 @@ class LoginActivity : BaseActivity() {
             setTextColor(Palette.onPrimary)
             background = primaryButtonDrawable
             setPadding(32, 36, 32, 36)
-            setOnClickListener {
-                val email = emailEditText.text.toString().trim()
-                val password = passwordEditText.text.toString().trim()
+        }
+        loginButton.setOnClickListener {
+            val username = emailEditText.text.toString().trim()
+            val password = passwordEditText.text.toString()
 
-                if (email.isEmpty() || password.isEmpty()) {
-                    Toast.makeText(this@LoginActivity, "Wpisz adres e-mail i hasło", Toast.LENGTH_SHORT).show()
-                } else {
-                    val intent = Intent(this@LoginActivity, MainActivity::class.java)
-                    startActivity(intent)
-                    finish()
+            if (username.isEmpty() || password.isEmpty()) {
+                toast("Wpisz login i hasło")
+                return@setOnClickListener
+            }
+            loginButton.isEnabled = false
+            loginButton.text = "Logowanie…"
+            AuthApi.login(this, username, password) { result ->
+                if (isFinishing || isDestroyed) return@login
+                loginButton.isEnabled = true
+                loginButton.text = "Zaloguj się"
+                when (result) {
+                    is ApiResult.Success -> openMain()
+                    is ApiResult.Failure -> toast(AuthApi.message(result, AuthApi.Action.LOGIN), long = true)
                 }
             }
         }
@@ -250,11 +263,36 @@ class LoginActivity : BaseActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
+        // Tylko w buildach debug: wejście do aplikacji bez serwera i bez logowania.
+        if (BuildConfig.DEBUG) {
+            val debugSkipButton = Button(this).apply {
+                text = "Pomiń logowanie (DEBUG)"
+                textSize = 14f
+                setTextColor(Palette.accent)
+                background = GradientDrawable().apply {
+                    setColor(Palette.accentTint)
+                    setStroke(2, Palette.accent)
+                    cornerRadius = 32f
+                }
+                setPadding(32, 28, 32, 28)
+                setOnClickListener { openMain() }
+            }
+            rootLayout.addView(debugSkipButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 24 })
+        }
+
         scrollView.addView(rootLayout, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.MATCH_PARENT
         ))
 
         setContentView(scrollView)
+    }
+
+    private fun openMain() {
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
     }
 }
