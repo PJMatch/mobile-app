@@ -23,6 +23,12 @@ android {
             ?.takeIf { it.isNotEmpty() } ?: "http"
         buildConfigField("String", "API_DOMAIN", "\"$apiDomain\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiProtocol://$apiDomain/api/v1\"")
+
+        // Gdzie liczą modele MediaPipe tłumacza: gpu albo cpu dla każdego (pose, dłonie, twarz).
+        // Np. ./gradlew installDebug -Ppjmatch.mediapipeDelegates=pose:cpu,hands:gpu,face:cpu
+        val mediapipeDelegates = (project.findProperty("pjmatch.mediapipeDelegates") as String?)?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: "pose:gpu,hands:gpu,face:gpu"
+        buildConfigField("String", "MEDIAPIPE_DELEGATES", "\"$mediapipeDelegates\"")
     }
 
     buildFeatures {
