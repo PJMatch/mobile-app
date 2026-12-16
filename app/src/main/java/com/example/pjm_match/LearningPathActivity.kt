@@ -220,7 +220,7 @@ class LearningPathActivity : BaseActivity() {
         val actionText = when {
             current -> "Kontynuuj →"
             !locked -> "Ćwicz →"
-            else -> "Otwórz →"
+            else -> "Zablokowana"
         }
         val actionColor = if (locked) Palette.textSecondary else Palette.primary
         place(label(actionText, 13.5f, actionColor, 700) {
@@ -241,10 +241,7 @@ class LearningPathActivity : BaseActivity() {
         val trailing = if (topic.unlocked) icon(Icons.pathArrowRight, Palette.primary) else icon(Icons.pathLockSmall, Palette.textSecondary)
         place(trailing, WRAP, WRAP)
         onTap(20, Palette.ripple) {
-            val intent = Intent(this@LearningPathActivity, LessonActivity::class.java).apply {
-                putExtra("EXTRA_CATEGORY", topic.title)
-            }
-            startActivity(intent)
+            openLesson(topic.title)
         }
     }
 
@@ -268,8 +265,13 @@ class LearningPathActivity : BaseActivity() {
     }
 
     private fun openLesson(categoryName: String? = null) {
+        val category = categoryName ?: Curriculum.currentLesson.categoryName
+        if (Curriculum.pathLessons.first { it.categoryName == category }.status == LessonStatus.LOCKED) {
+            toast("Najpierw ukończ poprzednią lekcję")
+            return
+        }
         val intent = Intent(this, LessonActivity::class.java).apply {
-            if (categoryName != null) putExtra("EXTRA_CATEGORY", categoryName)
+            putExtra("EXTRA_CATEGORY", category)
         }
         startActivity(intent)
     }

@@ -97,36 +97,56 @@ object Curriculum {
         }
     }
 
-    val currentTopic = Topic(
-        title = "Pytania i Komunikacja",
-        icon = Icons.pathMessages,
-        lessonCount = 6,
-        completedLessons = 4,
-        availability = "",
-        unlocked = true,
-    )
+    fun lessonId(categoryName: String) = "category_${slug(categoryName)}"
 
-    val currentTopicLabel = "TEMAT 03 · KOMUNIKACJA"
+    fun questionId(categoryName: String, answer: String) = "${lessonId(categoryName)}:${slug(answer)}"
 
-    val pathLessons = listOf(
-        PathLesson("Rodzina i Osoby", "Rodzina i Osoby", LessonStatus.DONE, "Ukończono · 7 słów"),
-        PathLesson("Czas i Kalendarz", "Czas i Kalendarz", LessonStatus.DONE, "Ukończono · 9 słów"),
-        PathLesson("Pytania i Komunikacja", "Pytania i Komunikacja", LessonStatus.CURRENT, "Lekcja 3 · 4 / 6 pytań"),
-        PathLesson("Jedzenie i Napoje", "Jedzenie i Napoje", LessonStatus.LOCKED, "4 słowa do odblokowania"),
-        PathLesson("Przedmioty i Miejsca", "Przedmioty i Miejsca", LessonStatus.LOCKED, "7 słów do odblokowania"),
-        PathLesson("Czynności i Stany", "Czynności i Stany", LessonStatus.LOCKED, "14 słów do odblokowania"),
-        PathLesson("Określenia i Inne", "Określenia i Inne", LessonStatus.LOCKED, "13 słów do odblokowania"),
-    )
+    // Identyfikatory lekcji i pytań zapisywane w postępach użytkownika - format nie może się zmienić.
+    // Celowo bez aliasów z SignVideos.slug (te służą tylko do dopasowania nagrań z serwera).
+    private fun slug(text: String): String {
+        val map = mapOf('ą' to 'a', 'ć' to 'c', 'ę' to 'e', 'ł' to 'l', 'ń' to 'n', 'ó' to 'o', 'ś' to 's', 'ź' to 'z', 'ż' to 'z')
+        return text.lowercase().map { map[it] ?: it }.joinToString("").replace(' ', '_').replace("-", "_")
+    }
+
+    val pathLessons: List<PathLesson>
+        get() {
+            val firstIncomplete = categories.indexOfFirst { !LearningStatistics.isCompleted(lessonId(it.name)) }
+            return categories.mapIndexed { index, category ->
+                val done = LearningStatistics.isCompleted(lessonId(category.name))
+                val status = when {
+                    done -> LessonStatus.DONE
+                    index == firstIncomplete -> LessonStatus.CURRENT
+                    else -> LessonStatus.LOCKED
+                }
+                PathLesson(category.name, category.name, status, when (status) {
+                    LessonStatus.DONE -> "Ukończono · ${category.words.size} pytań"
+                    LessonStatus.CURRENT -> "${category.words.size} pytań"
+                    LessonStatus.LOCKED -> "Ukończ poprzednią lekcję"
+                })
+            }
+        }
 
     val currentLesson: PathLesson
-        get() = pathLessons.first { it.status == LessonStatus.CURRENT }
+        get() = pathLessons.firstOrNull { it.status == LessonStatus.CURRENT } ?: pathLessons.last()
 
     val currentLessonNumber: Int
         get() = pathLessons.indexOf(currentLesson) + 1
 
-    val nextTopics = categories.map { cat ->
-        Topic(cat.name, cat.icon, (cat.words.size + 4) / 5, 0, "${cat.words.size} słów", true)
-    }
+    val currentTopic: Topic
+        get() = nextTopics.first { it.title == currentLesson.categoryName }
+
+    val currentTopicLabel: String
+        get() = if (pathLessons.all { it.status == LessonStatus.DONE }) "ŚCIEŻKA UKOŃCZONA"
+            else "LEKCJA ${currentLessonNumber} Z ${categories.size}"
+
+    // One category currently corresponds to one complete quiz.
+    val nextTopics: List<Topic>
+        get() = categories.map { category ->
+            val lesson = pathLessons.first { it.categoryName == category.name }
+            Topic(category.name, category.icon, 1,
+                if (lesson.status == LessonStatus.DONE) 1 else 0,
+                "${category.words.size} pytań", lesson.status != LessonStatus.LOCKED)
+        }
 
     private val politeWords = listOf("Dzień dobry", "Cześć", "Dziękuję", "Do widzenia", "Proszę", "Przepraszam")
 

@@ -1,13 +1,12 @@
 package com.example.pjm_match
 
-import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import com.example.pjm_match.ui.*
 
 class AchievementsActivity : BaseActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onResume() {
+        super.onResume()
         scaffold(navTab = null) {
             place(horizontal {
                 minimumHeight = dp(48)
