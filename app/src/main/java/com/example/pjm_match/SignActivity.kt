@@ -2,16 +2,23 @@ package com.example.pjm_match
 
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.VideoView
 import com.example.pjm_match.ui.Palette
 
 class SignActivity : BaseActivity() {
+
+    private var videoView: VideoView? = null
+    private var videoReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,32 +119,65 @@ class SignActivity : BaseActivity() {
             ).apply { bottomMargin = 32 }
         }
 
-        val placeholderIcon = TextView(this).apply {
-            text = "Odtwórz"
-            textSize = 20f
-            setTextColor(Palette.primary)
-            gravity = Gravity.CENTER
+        // Nagranie wzorcowe znaku z serwera; napis zakrywa wideo, dopóki się nie załaduje
+        val video = VideoView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
-            ).apply { topMargin = -30 }
+            )
         }
-        
-        val placeholderText = TextView(this).apply {
-            text = "Odtwarzacz instruktażu\n(Wideo z gestem PJM)"
+        videoView = video
+
+        val videoOverlay = TextView(this).apply {
+            text = "Ładowanie nagrania…"
             textSize = 14f
             setTextColor(Palette.textSecondary)
+            setBackgroundColor(Palette.surface)
             gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            ).apply { topMargin = 60 }
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
 
-        videoContainer.addView(placeholderIcon)
-        videoContainer.addView(placeholderText)
+        videoContainer.outlineProvider = ViewOutlineProvider.BACKGROUND
+        videoContainer.clipToOutline = true
+        videoContainer.addView(video)
+        videoContainer.addView(videoOverlay)
+        // Dotknięcie nagrania odtwarza je od początku
+        videoContainer.setOnClickListener {
+            if (videoReady) {
+                video.seekTo(0)
+                video.start()
+            }
+        }
+
+        val showUnavailable = { message: String ->
+            video.stopPlayback()
+            videoReady = false
+            videoOverlay.text = message
+            videoOverlay.visibility = View.VISIBLE
+        }
+        SignVideos.videoUrl(sign) { result ->
+            if (isDestroyed) return@videoUrl
+            val url = when (result) {
+                is ApiResult.Failure -> return@videoUrl showUnavailable("Brak połączenia z serwerem")
+                is ApiResult.Success -> result.value
+                    ?: return@videoUrl showUnavailable("Nagranie tego znaku pojawi się wkrótce")
+            }
+            video.setOnPreparedListener { player ->
+                player.isLooping = true
+                videoReady = true
+                videoOverlay.visibility = View.GONE
+                video.start()
+            }
+            video.setOnErrorListener { _, _, _ ->
+                showUnavailable("Nie udało się odtworzyć nagrania")
+                true  // true: bez systemowego okna „Nie można odtworzyć filmu”
+            }
+            video.setVideoURI(Uri.parse(url))
+        }
         rootLayout.addView(videoContainer)
 
         // 4. Quality Metrics Preview Section
@@ -285,6 +325,11 @@ class SignActivity : BaseActivity() {
             addView(valueView)
             addView(linkHintView)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        videoView?.pause()
     }
 
     companion object {

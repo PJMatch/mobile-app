@@ -4,11 +4,6 @@ import com.example.pjm_match.ui.IconSpec
 
 enum class LessonStatus { DONE, CURRENT, LOCKED }
 
-private fun slug(text: String): String {
-    val map = mapOf('ą' to 'a', 'ć' to 'c', 'ę' to 'e', 'ł' to 'l', 'ń' to 'n', 'ó' to 'o', 'ś' to 's', 'ź' to 'z', 'ż' to 'z')
-    return text.lowercase().map { map[it] ?: it }.joinToString("").replace(' ', '_').replace("-", "_")
-}
-
 data class PathLesson(
     val title: String,
     val categoryName: String,
@@ -30,7 +25,6 @@ data class LessonQuestion(
     val options: List<String>,
     val motion: String? = null,
     val explanation: String? = null,
-    val videoAsset: String = "signs/${slug(answer)}.mp4",
 )
 
 data class WordCategory(
@@ -87,7 +81,6 @@ object Curriculum {
         return LessonQuestion(
             answer = answer,
             options = options,
-            videoAsset = "signs/${slug(answer)}.mp4"
         )
     }
 
@@ -107,6 +100,13 @@ object Curriculum {
     fun lessonId(categoryName: String) = "category_${slug(categoryName)}"
 
     fun questionId(categoryName: String, answer: String) = "${lessonId(categoryName)}:${slug(answer)}"
+
+    // Identyfikatory lekcji i pytań zapisywane w postępach użytkownika - format nie może się zmienić.
+    // Celowo bez aliasów z SignVideos.slug (te służą tylko do dopasowania nagrań z serwera).
+    private fun slug(text: String): String {
+        val map = mapOf('ą' to 'a', 'ć' to 'c', 'ę' to 'e', 'ł' to 'l', 'ń' to 'n', 'ó' to 'o', 'ś' to 's', 'ź' to 'z', 'ż' to 'z')
+        return text.lowercase().map { map[it] ?: it }.joinToString("").replace(' ', '_').replace("-", "_")
+    }
 
     val pathLessons: List<PathLesson>
         get() {
@@ -169,12 +169,7 @@ object Curriculum {
         motion: String? = null,
         explanation: String? = null,
     ): LessonQuestion {
-        return LessonQuestion(answer, options, motion, explanation, "signs/${slug(answer)}.mp4")
-    }
-
-    private fun slug(text: String): String {
-        val map = mapOf('ą' to 'a', 'ć' to 'c', 'ę' to 'e', 'ł' to 'l', 'ń' to 'n', 'ó' to 'o', 'ś' to 's', 'ź' to 'z', 'ż' to 'z')
-        return text.lowercase().map { map[it] ?: it }.joinToString("").replace(' ', '_').replace("-", "_")
+        return LessonQuestion(answer, options, motion, explanation)
     }
 }
 
