@@ -43,7 +43,9 @@ import com.example.pjm_match.ui.vertical
 import com.example.pjm_match.ui.withAlpha
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import java.util.Locale
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -60,7 +62,14 @@ class AiTranslatorActivity : BaseActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
     private var imageAnalysis: ImageAnalysis? = null
-    private val cameraExecutor = Executors.newSingleThreadExecutor()
+    private val cameraExecutor = RealtimeThreads.singleThreadExecutor("camera-analysis")
+    // Cel: klatka w 33 ms (30 kl./s, tak jak dataset)
+    private val performanceHint by lazy { FramePerformanceHint(this, targetMs = 33) }
+
+    // Liczy szkielet poprzedniej klatki, podczas gdy wątek kamery konwertuje już następną
+    private val detectionExecutor = RealtimeThreads.singleThreadExecutor("mediapipe-detect")
+    private var pendingDetection: Future<*>? = null  // tylko z wątku kamery
+    private val detectionThreadId by lazy { detectionExecutor.submit<Int> { android.os.Process.myTid() }.get() }
 
     private var landmarkExtractor: PjmLandmarkExtractor? = null
     private var signClassifier: PjmSignClassifier? = null
@@ -198,10 +207,7 @@ class AiTranslatorActivity : BaseActivity() {
 
     private fun setupMediaPipe() {
         try {
-            landmarkExtractor = PjmLandmarkExtractor(this) { skeleton ->
-                skeletonOverlayView.setSkeleton(skeleton)
-                liveWindow?.add(skeleton.timestampMs, skeleton.toModelFrame())?.let(::recognize)
-            }
+            landmarkExtractor = PjmLandmarkExtractor(this)
         } catch (t: Throwable) {
             t.printStackTrace()
             toast("MediaPipe niedostępne na tym urządzeniu", long = true)
@@ -235,10 +241,16 @@ class AiTranslatorActivity : BaseActivity() {
 
     private fun recognize(window: List<Array<FloatArray>>) {
         val translator = liveTranslator ?: return
-        if (!recognitionBusy.compareAndSet(false, true)) return
+        if (!recognitionBusy.compareAndSet(false, true)) {
+            TranslatorPerf.window(skipped = true)
+            return
+        }
+        TranslatorPerf.window(skipped = false)
         try {
             recognitionExecutor.execute {
+                val started = SystemClock.uptimeMillis()
                 val result = runCatching { translator.process(window) }
+                TranslatorPerf.inference(SystemClock.uptimeMillis() - started)
                 recognitionBusy.set(false)
                 result.exceptionOrNull()?.printStackTrace()
                 val sign = result.getOrNull() ?: return@execute
@@ -363,24 +375,55 @@ class AiTranslatorActivity : BaseActivity() {
         }
     }
 
+    /**
+     * Potok dwóch etapów: wątek kamery konwertuje klatkę N+1, a w tym czasie [detectionExecutor]
+     * liczy szkielet klatki N. Przed oddaniem nowej klatki czekamy na koniec poprzedniej,
+     * więc w MediaPipe jest zawsze najwyżej jedna klatka, a CameraX odrzuca nadmiarowe.
+     */
     @OptIn(ExperimentalGetImage::class)
     private fun processImageProxy(imageProxy: ImageProxy) {
+        TranslatorPerf.cameraFrame()
+        val started = SystemClock.uptimeMillis()
+        var imageClosed = false
         try {
+            val extractor = landmarkExtractor ?: return
+            performanceHint.start(intArrayOf(android.os.Process.myTid(), detectionThreadId) + extractor.threadIds)
+
             val bitmap = imageProxy.toBitmap()
             val matrix = Matrix().apply { postRotate(imageProxy.imageInfo.rotationDegrees.toFloat()) }
             val uprightBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            val frameTimestampMs = SystemClock.uptimeMillis()
+            TranslatorPerf.conversion(frameTimestampMs - started)
+            // Klatka jest już skopiowana do Bitmapy, więc CameraX może od razu przygotować następną
+            imageProxy.close()
+            imageClosed = true
 
+            waitForPendingDetection()
             skeletonOverlayView.setImageInfo(
                 uprightBitmap.width,
                 uprightBitmap.height,
                 mirror = cameraSelector == CameraSelector.DEFAULT_FRONT_CAMERA
             )
-
-            landmarkExtractor?.detectAsync(uprightBitmap, SystemClock.uptimeMillis())
+            pendingDetection = detectionExecutor.submit {
+                val skeleton = extractor.detect(uprightBitmap, frameTimestampMs) ?: return@submit
+                skeletonOverlayView.setSkeleton(skeleton)
+                liveWindow?.add(skeleton.timestampMs, skeleton.toModelFrame())?.let(::recognize)
+            }
+        } catch (e: RejectedExecutionException) {
+            // ekran jest zamykany
         } catch (e: Throwable) {
             e.printStackTrace()
         } finally {
-            imageProxy.close()
+            if (!imageClosed) imageProxy.close()
+            performanceHint.reportFrame(SystemClock.uptimeMillis() - started)
+        }
+    }
+
+    private fun waitForPendingDetection() {
+        try {
+            pendingDetection?.get()
+        } catch (e: ExecutionException) {
+            e.cause?.printStackTrace()
         }
     }
 
@@ -404,6 +447,9 @@ class AiTranslatorActivity : BaseActivity() {
         cameraProvider?.unbindAll()
         cameraExecutor.shutdown()
         cameraExecutor.awaitTermination(500, TimeUnit.MILLISECONDS)
+        detectionExecutor.shutdown()
+        detectionExecutor.awaitTermination(500, TimeUnit.MILLISECONDS)
+        performanceHint.close()
         landmarkExtractor?.close()
         recognitionExecutor.shutdown()
         recognitionExecutor.awaitTermination(2, TimeUnit.SECONDS)
@@ -484,6 +530,7 @@ class AiTranslatorActivity : BaseActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            TranslatorPerf.overlayDraw()
 
             val w = width.toFloat()
             val h = height.toFloat()
