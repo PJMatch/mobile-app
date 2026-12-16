@@ -227,10 +227,11 @@ class SignActivity : BaseActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 16 }
             setOnClickListener {
-                startActivity(
-                    Intent(this@SignActivity, MediaPipeDebugActivity::class.java)
-                        .putExtra(EXTRA_SIGN, sign)
-                )
+                val intent = Intent(this@SignActivity, MediaPipeDebugActivity::class.java).apply {
+                    putExtra(EXTRA_SIGN, sign)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(intent)
             }
         }
         rootLayout.addView(startPracticeButton)

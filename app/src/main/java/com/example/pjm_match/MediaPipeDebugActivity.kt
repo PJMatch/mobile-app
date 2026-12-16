@@ -339,23 +339,100 @@ class MediaPipeDebugActivity : AppCompatActivity() {
     }
 
     private fun loadReferencePatternFromAssets() {
-        try {
-            val jsonString = assets.open("gesture_reference.json").bufferedReader().use { it.readText() }
-            val jsonObject = JSONObject(jsonString)
-            val gestureName = jsonObject.optString("gestureName", "Wzorzec")
-            val framesArray = jsonObject.optJSONArray("frames") ?: JSONArray()
+        val candidateFiles = getReferenceFileCandidates(activeSignName)
+        var loadedFrames: List<FrameSkeleton>? = null
+        var matchedFile = ""
 
-            val loadedFrames = mutableListOf<FrameSkeleton>()
-            for (i in 0 until framesArray.length()) {
-                val frameObj = framesArray.getJSONObject(i)
-                val ts = frameObj.optLong("timestampMs", 0L)
+        for (fileName in candidateFiles) {
+            try {
+                val jsonString = assets.open(fileName).bufferedReader().use { it.readText() }
+                val jsonObject = JSONObject(jsonString)
+                val framesArray = jsonObject.optJSONArray("frames") ?: JSONArray()
 
-                val posePoints = mutableListOf<Point3D>()
-                val poseArray = frameObj.optJSONArray("poseLandmarks")
-                if (poseArray != null) {
-                    for (j in 0 until poseArray.length()) {
-                        val ptObj = poseArray.getJSONObject(j)
-                        posePoints.add(
+                val frames = parseSkeletonFrames(framesArray)
+                if (frames.isNotEmpty()) {
+                    loadedFrames = frames
+                    matchedFile = fileName
+                    break
+                }
+            } catch (_: Exception) {
+                // Try next candidate
+            }
+        }
+
+        if (loadedFrames != null) {
+            referenceSequence = loadedFrames
+            recordingStatsTextView.text = "Wczytano wzorzec: $activeSignName ($matchedFile, ${loadedFrames.size} klatek)"
+        } else {
+            referenceSequence = null
+            recordingStatsTextView.text = "Brak pliku wzorca dla: $activeSignName"
+        }
+    }
+
+    private fun getReferenceFileCandidates(signName: String): List<String> {
+        val candidates = mutableListOf<String>()
+
+        val raw = signName.trim()
+        val uppercase = raw.uppercase(java.util.Locale.ROOT)
+        val normalized = uppercase
+            .replace('Ą', 'A')
+            .replace('Ć', 'C')
+            .replace('Ę', 'E')
+            .replace('Ł', 'L')
+            .replace('Ń', 'N')
+            .replace('Ó', 'O')
+            .replace('Ś', 'S')
+            .replace('Ź', 'Z')
+            .replace('Ż', 'Z')
+
+        when (normalized) {
+            "NIE-CHCIEĆ", "NIE-CHCIEC", "NIE CHCIEC", "NIE CHCE", "NIE-CHCE" -> candidates.add("NIE-CHCE_reference.json")
+            "PIENIĄDZ", "PIENIADZ", "PIENIĄDZE", "PIENIADZE" -> candidates.add("PIENIADZE_reference.json")
+            "DLA CIEBIE", "DLA-CIEBIE" -> candidates.add("DLA-CIEBIE_reference.json")
+            "UCZYĆ-SIĘ", "UCZYC-SIE", "UCZYĆ SIĘ", "UCZYC SIE" -> candidates.add("UCZYC-SIE_reference.json")
+            "GORĄCA", "GORACA", "GORĄCO", "GOROCO" -> candidates.add("GORACA_reference.json")
+        }
+
+        candidates.add("${normalized}_reference.json")
+        candidates.add("${normalized.replace(" ", "-")}_reference.json")
+        candidates.add("${normalized.replace("-", "")}_reference.json")
+        candidates.add("${normalized.replace(" ", "")}_reference.json")
+
+        candidates.add("gesture_reference.json")
+
+        return candidates.distinct()
+    }
+
+    private fun parseSkeletonFrames(framesArray: JSONArray): List<FrameSkeleton> {
+        val loadedFrames = mutableListOf<FrameSkeleton>()
+        for (i in 0 until framesArray.length()) {
+            val frameObj = framesArray.getJSONObject(i)
+            val ts = frameObj.optLong("timestampMs", 0L)
+
+            val posePoints = mutableListOf<Point3D>()
+            val poseArray = frameObj.optJSONArray("poseLandmarks")
+            if (poseArray != null) {
+                for (j in 0 until poseArray.length()) {
+                    val ptObj = poseArray.getJSONObject(j)
+                    posePoints.add(
+                        Point3D(
+                            ptObj.getDouble("x").toFloat(),
+                            ptObj.getDouble("y").toFloat(),
+                            ptObj.getDouble("z").toFloat()
+                        )
+                    )
+                }
+            }
+
+            val handsList = mutableListOf<List<Point3D>>()
+            val handsArray = frameObj.optJSONArray("handLandmarks")
+            if (handsArray != null) {
+                for (h in 0 until handsArray.length()) {
+                    val handPoints = mutableListOf<Point3D>()
+                    val handArray = handsArray.getJSONArray(h)
+                    for (j in 0 until handArray.length()) {
+                        val ptObj = handArray.getJSONObject(j)
+                        handPoints.add(
                             Point3D(
                                 ptObj.getDouble("x").toFloat(),
                                 ptObj.getDouble("y").toFloat(),
@@ -363,37 +440,15 @@ class MediaPipeDebugActivity : AppCompatActivity() {
                             )
                         )
                     }
+                    handsList.add(handPoints)
                 }
-
-                val handsList = mutableListOf<List<Point3D>>()
-                val handsArray = frameObj.optJSONArray("handLandmarks")
-                if (handsArray != null) {
-                    for (h in 0 until handsArray.length()) {
-                        val handPoints = mutableListOf<Point3D>()
-                        val handArray = handsArray.getJSONArray(h)
-                        for (j in 0 until handArray.length()) {
-                            val ptObj = handArray.getJSONObject(j)
-                            handPoints.add(
-                                Point3D(
-                                    ptObj.getDouble("x").toFloat(),
-                                    ptObj.getDouble("y").toFloat(),
-                                    ptObj.getDouble("z").toFloat()
-                                )
-                            )
-                        }
-                        handsList.add(handPoints)
-                    }
-                }
-                loadedFrames.add(FrameSkeleton(ts, posePoints, handsList))
             }
-
-            if (loadedFrames.isNotEmpty()) {
-                referenceSequence = loadedFrames
-                recordingStatsTextView.text = "Wczytano wzorzec z pliku: $gestureName (${loadedFrames.size} klatek)"
+            val (normPose, normHands) = normalizePoint3DList(posePoints, handsList)
+            if (normPose.isNotEmpty() || normHands.isNotEmpty()) {
+                loadedFrames.add(FrameSkeleton(ts, normPose, normHands))
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
         }
+        return loadedFrames
     }
 
     private fun updateRecordButtonBg(recording: Boolean, targetButton: Button? = if (::recordButton.isInitialized) recordButton else null) {
@@ -503,11 +558,10 @@ class MediaPipeDebugActivity : AppCompatActivity() {
 
         if (frameCountRecorded > 0) {
             if (referenceSequence == null) {
-                referenceSequence = trimmedFrames.toList()
-                recordingStatsTextView.text = "Zbieranie zakończone: Zapisano $frameCountRecorded klatek jako WZORZEC"
-                toast("Zapisano $frameCountRecorded klatek jako WZORZEC do porównań!", long = true)
+                recordingStatsTextView.text = "Brak wzorca dla: $activeSignName"
+                toast("Brak pliku wzorca dla gestu $activeSignName", long = true)
             } else {
-                recordingStatsTextView.text = "Zbieranie zakończone: Nagrano $frameCountRecorded klatek (obcięto końcówkę)"
+                recordingStatsTextView.text = "Zbieranie zakończone: Nagrano $frameCountRecorded klatek ($activeSignName)"
                 evaluateComparison(trimmedFrames, referenceSequence!!)
             }
         } else {
@@ -600,16 +654,14 @@ class MediaPipeDebugActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Wyniki Nagrania: $scorePoints / 100 pkt")
-            .setMessage("Nagranie zakończone. Ocena: $stars\n\nMożesz ustawić to nagranie jako nowy wzorzec gestu lub przejść do ekranu pełnych wyników.")
+            .setMessage("Nagranie znaku „$activeSignName” zakończone. Ocena: $stars\n\nPrzejdź do ekranu pełnych wyników, aby poznać szczegółowe wskaźniki.")
             .setPositiveButton("Zobacz Pełne Wyniki") { _, _ ->
                 startActivity(resultsIntent)
+                finish()
             }
-            .setNeutralButton("Ustaw jako nowy wzorzec") { _, _ ->
-                referenceSequence = sample.toList()
-                recordingStatsTextView.text = "Nowy wzorzec gestu zapisany! (${sample.size} klatek)"
-                toast("Zapisano to nagranie jako nowy wzorzec do porównań!", long = true)
+            .setNegativeButton("Zamknij") { _, _ ->
+                finish()
             }
-            .setNegativeButton("Zamknij", null)
             .show()
     }
 
@@ -947,19 +999,40 @@ class MediaPipeDebugActivity : AppCompatActivity() {
         return if (len > 1e-5f) Point3D(nx / len, ny / len, nz / len) else null
     }
 
+    private fun isOneHandedSign(signName: String): Boolean {
+        val normalized = signName.trim().uppercase(java.util.Locale.ROOT)
+            .replace('Ą', 'A')
+            .replace('Ć', 'C')
+            .replace('Ę', 'E')
+            .replace('Ł', 'L')
+            .replace('Ń', 'N')
+            .replace('Ó', 'O')
+            .replace('Ś', 'S')
+            .replace('Ź', 'Z')
+            .replace('Ż', 'Z')
+
+        val oneHandedSet = setOf(
+            "BARDZO", "CZEKAC", "DZIADEK", "GORACA", "HERBATA", "JUTRO", "KIEDY",
+            "KTO", "MAMA", "MEZCZYZNA", "MIEC", "PIENIADZE", "PIENIADZ", "POMYSL",
+            "PONIEDZIALEK", "RANO", "STARY", "SZKOLA", "TATA", "TELEFON",
+            "UCZYC-SIE", "UCZYC SIE", "WCZORAJ", "WIEDZIEC", "ZAWSZE"
+        )
+        return oneHandedSet.contains(normalized)
+    }
+
     private fun analyzeBimanualVelocityAsymmetry(
         sample: List<FrameSkeleton>,
         reference: List<FrameSkeleton>
     ): Pair<String, String> {
+        if (isOneHandedSign(activeSignName)) {
+            return Pair("Nie dotyczy", "Znak przeznaczony do wykonania jedną ręką.")
+        }
+
         val refTwoHandedCount = reference.count { it.handLandmarks.size >= 2 }
         val sampleTwoHandedCount = sample.count { it.handLandmarks.size >= 2 }
 
         if (refTwoHandedCount < reference.size * 0.25f) {
-            return if (sampleTwoHandedCount > sample.size * 0.4f) {
-                Pair("Znak jednoręczny (Wykryto 2 dłonie)", "Wzorzec jest jednoręczny, a wykryto ruch obu dłoni.")
-            } else {
-                Pair("Znak jednoręczny: Zgodny", "Asymetria prędkości nie dotyczy (znak wykonywany jedną ręką).")
-            }
+            return Pair("Nie dotyczy", "Znak przeznaczony do wykonania jedną ręką.")
         }
 
         if (sampleTwoHandedCount < 2) {
@@ -1190,44 +1263,50 @@ class MediaPipeDebugActivity : AppCompatActivity() {
         }
     }
 
-    private fun normalizeSkeletonScale(pose: List<NormalizedLandmark>, hands: List<List<NormalizedLandmark>>): Pair<List<Point3D>, List<List<Point3D>>> {
-        if (pose.size < 13) return Pair(emptyList(), emptyList()) // Wymagamy barków do normalizacji
+    private fun normalizePoint3DList(pose: List<Point3D>, hands: List<List<Point3D>>): Pair<List<Point3D>, List<List<Point3D>>> {
+        if (pose.size < 13) return Pair(emptyList(), emptyList())
 
         val leftShoulder = pose[11]
         val rightShoulder = pose[12]
-        
-        val originX = (leftShoulder.x() + rightShoulder.x()) / 2f
-        val originY = (leftShoulder.y() + rightShoulder.y()) / 2f
-        val originZ = (leftShoulder.z() + rightShoulder.z()) / 2f
 
-        val dx = leftShoulder.x() - rightShoulder.x()
+        val originX = (leftShoulder.x + rightShoulder.x) / 2f
+        val originY = (leftShoulder.y + rightShoulder.y) / 2f
+        val originZ = (leftShoulder.z + rightShoulder.z) / 2f
+
+        val dx = leftShoulder.x - rightShoulder.x
         val aspectRatioCorrection = 1.77f
-        val dy = (leftShoulder.y() - rightShoulder.y()) * aspectRatioCorrection
-        
-        val dz = leftShoulder.z() - rightShoulder.z()
+        val dy = (leftShoulder.y - rightShoulder.y) * aspectRatioCorrection
+        val dz = leftShoulder.z - rightShoulder.z
         val shoulderWidth = sqrt(dx * dx + dy * dy + dz * dz)
-        
+
         val scale = if (shoulderWidth > 0.01f) 1.0f / shoulderWidth else 1.0f
 
-        val normalizedPose = pose.subList(11, pose.size).map {
+        val poseSubList = if (pose.size >= 33) pose.subList(11, pose.size) else pose
+        val normalizedPose = poseSubList.map {
             Point3D(
-                ((it.x() - originX) * scale),
-                ((it.y() - originY) * aspectRatioCorrection * scale), // Skalowanie ruchu w pionie do tej samej wirtualnej kostki
-                ((it.z() - originZ) * scale)
+                ((it.x - originX) * scale),
+                ((it.y - originY) * aspectRatioCorrection * scale),
+                ((it.z - originZ) * scale)
             )
         }
 
         val normalizedHands = hands.map { hand ->
             hand.map {
                 Point3D(
-                    ((it.x() - originX) * scale),
-                    ((it.y() - originY) * aspectRatioCorrection * scale), // Skalowanie ruchu w pionie
-                    ((it.z() - originZ) * scale)
+                    ((it.x - originX) * scale),
+                    ((it.y - originY) * aspectRatioCorrection * scale),
+                    ((it.z - originZ) * scale)
                 )
             }
         }
 
         return Pair(normalizedPose, normalizedHands)
+    }
+
+    private fun normalizeSkeletonScale(pose: List<NormalizedLandmark>, hands: List<List<NormalizedLandmark>>): Pair<List<Point3D>, List<List<Point3D>>> {
+        val pose3D = pose.map { Point3D(it.x(), it.y(), it.z()) }
+        val hands3D = hands.map { hand -> hand.map { Point3D(it.x(), it.y(), it.z()) } }
+        return normalizePoint3DList(pose3D, hands3D)
     }
 
     private fun setupMediaPipe() {

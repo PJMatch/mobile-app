@@ -60,10 +60,11 @@ class SignResultsActivity : BaseActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 32, 0)
             setOnClickListener {
-                startActivity(
-                    Intent(this@SignResultsActivity, SignActivity::class.java)
-                        .putExtra(SignActivity.EXTRA_SIGN, signName)
-                )
+                val intent = Intent(this@SignResultsActivity, SignActivity::class.java).apply {
+                    putExtra(SignActivity.EXTRA_SIGN, signName)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(intent)
                 finish()
             }
         }
@@ -210,10 +211,11 @@ class SignResultsActivity : BaseActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 16 }
             setOnClickListener {
-                startActivity(
-                    Intent(this@SignResultsActivity, MediaPipeDebugActivity::class.java)
-                        .putExtra(SignActivity.EXTRA_SIGN, signName)
-                )
+                val intent = Intent(this@SignResultsActivity, MediaPipeDebugActivity::class.java).apply {
+                    putExtra(SignActivity.EXTRA_SIGN, signName)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(intent)
                 finish()
             }
         }

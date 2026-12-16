@@ -12,14 +12,6 @@ import com.example.pjm_match.ui.Palette
 
 class SignSelectionActivity : BaseActivity() {
 
-    private val practiceSigns = listOf(
-        Pair("JA", "Wskazanie na klatkę piersiową · Podstawowy gest PJM"),
-        Pair("UCZYĆ-SIĘ", "Ruch dłoni przy czole · Powszechny znak nauki"),
-        Pair("MIGAĆ", "Naprzemienne ruchy dłoni · Gestykulacja migowa"),
-        Pair("KOT", "Pociągnięcie wąsów przy policzku · Znak zwierzęcia"),
-        Pair("PRACA", "Uderzenie pięścią w dłoń · Codzienny zwrot")
-    )
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
@@ -88,8 +80,8 @@ class SignSelectionActivity : BaseActivity() {
         rootLayout.addView(headerTitle)
         rootLayout.addView(headerSub)
 
-        // Sign Options List
-        practiceSigns.forEach { (signName, description) ->
+        // Sign Options List (All valid 48 signs with reference JSONs)
+        signs.forEach { signName ->
             val cardBg = GradientDrawable().apply {
                 setColor(Palette.surface)
                 setStroke(2, Palette.border)
@@ -99,11 +91,11 @@ class SignSelectionActivity : BaseActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = cardBg
-                setPadding(36, 32, 36, 32)
+                setPadding(36, 28, 36, 28)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = 20 }
+                ).apply { bottomMargin = 16 }
             }
 
             val signTitle = TextView(this).apply {
@@ -111,13 +103,7 @@ class SignSelectionActivity : BaseActivity() {
                 textSize = 22f
                 setTextColor(Palette.text)
                 setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-
-            val signDesc = TextView(this).apply {
-                text = description
-                textSize = 13f
-                setTextColor(Palette.textSecondary)
-                setPadding(0, 6, 0, 20)
+                setPadding(0, 0, 0, 16)
             }
 
             val startBtn = Button(this).apply {
@@ -141,7 +127,6 @@ class SignSelectionActivity : BaseActivity() {
             }
 
             card.addView(signTitle)
-            card.addView(signDesc)
             card.addView(startBtn)
             rootLayout.addView(card)
         }
