@@ -1,6 +1,7 @@
 package com.example.pjm_match
 
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -24,7 +25,6 @@ import com.example.pjm_match.ui.place
 import com.example.pjm_match.ui.roundedRect
 import com.example.pjm_match.ui.vertical
 import com.example.pjm_match.ui.withAlpha
-import java.io.File
 
 class LessonActivity : BaseActivity() {
 
@@ -36,6 +36,7 @@ class LessonActivity : BaseActivity() {
     private lateinit var counter: TextView
     private lateinit var videoView: VideoView
     private lateinit var videoPlaceholder: LinearLayout
+    private lateinit var videoPlaceholderText: TextView
     private lateinit var motionTitle: TextView
     private lateinit var motionTime: TextView
     private lateinit var optionsGrid: LinearLayout
@@ -84,10 +85,12 @@ class LessonActivity : BaseActivity() {
         clipToOutline = true
 
         videoView = place(VideoView(context), MATCH, MATCH, gravity = Gravity.CENTER)
+        // Zakrywa wideo, dopóki nagranie się nie załaduje (albo gdy go nie ma)
         videoPlaceholder = place(vertical {
             gravity = Gravity.CENTER
+            setBackgroundColor(Palette.tint)
             place(icon(Icons.lessonPlaceholderHand, Palette.primary.withAlpha(0.6f)), WRAP, WRAP)
-            place(label("Nagranie znaku pojawi się wkrótce", 14f, Palette.textSecondary, 500), WRAP, WRAP, top = 10)
+            videoPlaceholderText = place(label("", 14f, Palette.textSecondary, 500), WRAP, WRAP, top = 10)
         }, MATCH, MATCH)
 
         place(pill("PJM · widok z przodu", Palette.text, Palette.surface, Icons.lessonVideo, 13f), WRAP, WRAP, top = 14, start = 14)
@@ -204,44 +207,61 @@ class LessonActivity : BaseActivity() {
         showQuestion()
     }
 
+    private var videoReady = false
+
     private fun loadVideo(question: LessonQuestion) {
-        val file = assetVideo(question.videoAsset)
         videoView.stopPlayback()
-        if (file == null) {
-            videoView.visibility = View.INVISIBLE
-            videoPlaceholder.visibility = View.VISIBLE
-            motionTime.text = "Nagranie niedostępne"
-            return
-        }
-        videoPlaceholder.visibility = View.GONE
-        videoView.visibility = View.VISIBLE
-        videoView.setVideoPath(file.absolutePath)
-        videoView.setOnPreparedListener { player: MediaPlayer ->
-            player.isLooping = false
-            motionTime.text = "00:00 / ${formatDuration(player.duration)} · odtwórz ponownie"
-            videoView.start()
+        videoReady = false
+        showVideoPlaceholder("Ładowanie nagrania…")
+        motionTime.text = "Ładowanie…"
+
+        SignVideos.videoUrl(question.answer) { result ->
+            // Użytkownik mógł w tym czasie przejść do kolejnego pytania albo zamknąć lekcję
+            if (isDestroyed || questions[index] !== question) return@videoUrl
+            when (result) {
+                is ApiResult.Failure -> showVideoUnavailable("Brak połączenia z serwerem")
+                is ApiResult.Success -> result.value?.let { playFromServer(it) }
+                    ?: showVideoUnavailable("Nagranie znaku pojawi się wkrótce")
+            }
         }
     }
 
+    private fun playFromServer(url: String) {
+        videoView.setOnPreparedListener { player: MediaPlayer ->
+            player.isLooping = false
+            videoReady = true
+            videoPlaceholder.visibility = View.GONE
+            motionTime.text = "00:00 / ${formatDuration(player.duration)} · odtwórz ponownie"
+            videoView.start()
+        }
+        videoView.setOnErrorListener { _, _, _ ->
+            showVideoUnavailable("Nie udało się odtworzyć nagrania")
+            true  // true: bez systemowego okna „Nie można odtworzyć filmu”
+        }
+        // VideoView musi być widoczne, żeby zacząć ładować; placeholder zakrywa je do onPrepared
+        videoView.visibility = View.VISIBLE
+        videoView.setVideoURI(Uri.parse(url))
+    }
+
+    private fun showVideoPlaceholder(text: String) {
+        videoPlaceholderText.text = text
+        videoPlaceholder.visibility = View.VISIBLE
+    }
+
+    private fun showVideoUnavailable(text: String) {
+        videoView.stopPlayback()
+        videoReady = false
+        showVideoPlaceholder(text)
+        motionTime.text = "Nagranie niedostępne"
+    }
+
     private fun playVideo() {
-        if (videoView.visibility != View.VISIBLE) {
+        if (!videoReady) {
             toast("Nagranie tego znaku nie jest jeszcze dostępne")
             return
         }
         videoView.seekTo(0)
         videoView.start()
-    }
-
-    private fun assetVideo(path: String): File? {
-        val name = path.substringAfterLast('/')
-        val directory = path.substringBeforeLast('/', "")
-        if (assets.list(directory)?.contains(name) != true) return null
-        val target = File(cacheDir, path)
-        if (!target.exists()) {
-            target.parentFile?.mkdirs()
-            assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
-        }
-        return target
     }
 
     private fun formatDuration(ms: Int): String {
